@@ -4,6 +4,7 @@ import { UserRole as UserRoleEnum } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { resolveEmployeeIdentity } from "@/lib/employee-identity";
+import { devError, devLog } from "@/lib/dev-log";
 
 export type StaffProfile = Pick<User, "id" | "email" | "name" | "fullName" | "designation" | "role"> & {
   authUserId: string | null;
@@ -24,12 +25,8 @@ export type AdminSession = {
   profileError?: string;
 };
 
-function logAdminAuth(
-  label: string,
-  payload: Record<string, unknown>
-) {
-  // eslint-disable-next-line no-console
-  console.log(`[admin-auth:${label}]`, payload);
+function logAdminAuth(label: string, payload: Record<string, unknown>) {
+  devLog(`[admin-auth:${label}]`, payload);
 }
 
 function normalizeEmail(email: string) {
@@ -212,6 +209,7 @@ export async function resolveAdminSession(logLabel = "resolve"): Promise<AdminSe
     };
   } catch (profileError) {
     const message = profileError instanceof Error ? profileError.message : "Profile fetch failed";
+    devError(`[admin-auth:${logLabel}] profile fetch failed`, profileError);
     logAdminAuth(logLabel, {
       profileFetchStatus: "error",
       profileError: message,

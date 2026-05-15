@@ -1,4 +1,5 @@
 import { resolveAdminSession, type StaffProfile } from "@/lib/auth/admin-session";
+import { isDev } from "@/lib/dev-log";
 
 export type StaffUser = StaffProfile;
 
@@ -20,7 +21,11 @@ export async function requireStaffUser(): Promise<StaffUser> {
     throw new Error("Unauthorized");
   }
   if (session.profile.isFallback) {
-    throw new Error("Staff profile unavailable. Check database connection and try again.");
+    throw new Error(
+      isDev
+        ? "Staff profile unavailable. Check database connection and try again."
+        : "This action is temporarily unavailable. Please try again in a moment."
+    );
   }
   return session.profile;
 }

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSupabaseAuthUser } from "@/lib/auth/admin-session";
+import { devLog } from "@/lib/dev-log";
 import { LoginForm } from "./login-form";
 
 export const metadata = {
@@ -18,8 +19,7 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: {
       searchParams.next !== "/admin/login"
         ? searchParams.next
         : "/admin/dashboard";
-    // eslint-disable-next-line no-console
-    console.log("[admin-auth:login-page] redirect reason: existing session →", next);
+    devLog("[admin-auth:login-page] redirect: existing session →", next);
     redirect(next);
   }
 

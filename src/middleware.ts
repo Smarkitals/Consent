@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { devLog } from "@/lib/dev-log";
 
 type CookieRow = { name: string; value: string; options: CookieOptions };
 
@@ -54,8 +55,7 @@ export async function middleware(request: NextRequest) {
   const isAdminRoot = path === "/admin";
   const isProtectedAdmin = path.startsWith("/admin") && !isAdminLogin && !isAdminRoot;
 
-  // eslint-disable-next-line no-console
-  console.log("[admin-auth:middleware]", {
+  devLog("[admin-auth:middleware]", {
     path,
     authSession: authError ? "error" : user ? "authenticated" : "unauthenticated",
     email: user?.email ?? null,
@@ -63,8 +63,7 @@ export async function middleware(request: NextRequest) {
   });
 
   if ((isAdminLogin || isAdminRoot) && user) {
-    // eslint-disable-next-line no-console
-    console.log("[admin-auth:middleware] redirect reason: session exists on login/root → /admin/dashboard");
+    devLog("[admin-auth:middleware] redirect: session exists on login/root → /admin/dashboard");
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/admin/dashboard";
     redirectUrl.search = "";
@@ -74,8 +73,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isProtectedAdmin && !user) {
-    // eslint-disable-next-line no-console
-    console.log("[admin-auth:middleware] redirect reason: no session on protected route → /admin/login");
+    devLog("[admin-auth:middleware] redirect: no session on protected route → /admin/login");
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/admin/login";
     const next = `${request.nextUrl.pathname}${request.nextUrl.search}`;

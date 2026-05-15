@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { decryptInviteToken } from "@/lib/invite-cipher";
 import { getSiteUrl } from "@/lib/site-url";
 import { resolveAdminSession } from "@/lib/auth/admin-session";
+import { withDbRetry, safeDbQuery } from "@/lib/db/retry";
+import { AdminNotice } from "@/components/admin/admin-notice";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { ConsentEmailStatusBadge } from "@/components/admin/consent-email-status-badge";
@@ -33,82 +35,103 @@ type DashboardData = {
     createdAt: string;
     actor: string | null;
   }[];
-  dataError: string | null;
+  statsUnavailable: boolean;
+  activityUnavailable: boolean;
 };
 
 async function loadDashboardData(): Promise<DashboardData> {
-  try {
-    const [clients, engagements, awaiting, approved, rows, recentActivity] = await Promise.all([
-      prisma.client.count(),
-      prisma.itrEngagement.count(),
-      prisma.itrEngagement.count({ where: { status: "AWAITING_APPROVAL" } }),
-      prisma.itrEngagement.count({ where: { status: "APPROVED" } }),
-      prisma.itrEngagement.findMany({
-        include: {
-          client: { select: { name: true, email: true } },
-          approvalTokens: {
-            where: { revokedAt: null, usedAt: null, expiresAt: { gt: new Date() } },
+  const countsResult = await safeDbQuery(
+    () =>
+      withDbRetry(
+        () =>
+          Promise.all([
+            prisma.client.count(),
+            prisma.itrEngagement.count(),
+            prisma.itrEngagement.count({ where: { status: "AWAITING_APPROVAL" } }),
+            prisma.itrEngagement.count({ where: { status: "APPROVED" } }),
+          ]),
+        { label: "dashboard:counts" }
+      ),
+    [0, 0, 0, 0] as [number, number, number, number],
+    { label: "dashboard:counts" }
+  );
+
+  const [clients, engagements, awaiting, approved] = countsResult.data;
+
+  const rowsResult = await safeDbQuery(
+    () =>
+      withDbRetry(
+        () =>
+          prisma.itrEngagement.findMany({
+            include: {
+              client: { select: { name: true, email: true } },
+              approvalTokens: {
+                where: { revokedAt: null, usedAt: null, expiresAt: { gt: new Date() } },
+                orderBy: { createdAt: "desc" },
+                take: 1,
+              },
+            },
+            orderBy: { updatedAt: "desc" },
+            take: 25,
+          }),
+        { label: "dashboard:engagements" }
+      ),
+    [],
+    { label: "dashboard:engagements" }
+  );
+
+  const activityResult = await safeDbQuery(
+    () =>
+      withDbRetry(
+        () =>
+          prisma.auditLog.findMany({
             orderBy: { createdAt: "desc" },
-            take: 1,
-          },
-        },
-        orderBy: { updatedAt: "desc" },
-        take: 25,
-      }),
-      prisma.auditLog.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 12,
-        include: { user: { select: { email: true, name: true } } },
-      }),
-    ]);
+            take: 12,
+            include: { user: { select: { email: true, name: true } } },
+          }),
+        { label: "dashboard:audit" }
+      ),
+    [],
+    { label: "dashboard:audit" }
+  );
 
-    const base = getSiteUrl();
-    const tableRows = rows.map((e) => {
-      const tok = e.approvalTokens[0];
-      const raw = tok ? decryptInviteToken(tok.inviteCipherText) : null;
-      const copyUrl = raw ? `${base}/approve/${raw}` : null;
-      return {
-        id: e.id,
-        client: e.client.name,
-        year: e.assessmentYear,
-        consentEmail: e.consentEmail ?? e.client.email,
-        taxRegime: e.taxRegime,
-        consentEmailStatus: e.consentEmailStatus,
-        copyUrl,
-        expiresAt: tok?.expiresAt.toISOString() ?? null,
-      };
-    });
+  const base = getSiteUrl();
+  const tableRows = rowsResult.data.map((e) => {
+    const tok = e.approvalTokens[0];
+    const raw = tok ? decryptInviteToken(tok.inviteCipherText) : null;
+    const copyUrl = raw ? `${base}/approve/${raw}` : null;
+    return {
+      id: e.id,
+      client: e.client.name,
+      year: e.assessmentYear,
+      consentEmail: e.consentEmail ?? e.client.email,
+      taxRegime: e.taxRegime,
+      consentEmailStatus: e.consentEmailStatus,
+      copyUrl,
+      expiresAt: tok?.expiresAt.toISOString() ?? null,
+    };
+  });
 
-    return {
-      clients,
-      engagements,
-      awaiting,
-      approved,
-      tableRows,
-      recentActivity: recentActivity.map((log) => ({
-        id: log.id,
-        action: log.action,
-        entityType: log.entityType,
-        entityId: log.entityId,
-        createdAt: log.createdAt.toISOString(),
-        actor: log.user?.name ?? log.user?.email ?? null,
-      })),
-      dataError: null,
-    };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Database unavailable";
-    // eslint-disable-next-line no-console
-    console.error("[admin-auth:dashboard] data load failed", message);
-    return {
-      clients: 0,
-      engagements: 0,
-      awaiting: 0,
-      approved: 0,
-      tableRows: [],
-      recentActivity: [],
-      dataError: message,
-    };
-  }
+  const statsUnavailable = !countsResult.ok || !rowsResult.ok;
+  const activityUnavailable = !activityResult.ok;
+
+  return {
+    clients,
+    engagements,
+    awaiting,
+    approved,
+    tableRows,
+    recentActivity: activityResult.data.map((log) => ({
+      id: log.id,
+      action: log.action,
+      entityType: log.entityType,
+      entityId: log.entityId,
+      createdAt: log.createdAt.toISOString(),
+      actor: log.user?.name ?? log.user?.email ?? null,
+    })),
+    statsUnavailable,
+    activityUnavailable,
+  };
 }
 
 export default async function DashboardPage() {
@@ -124,24 +147,17 @@ export default async function DashboardPage() {
         <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
           Welcome back, {greeting}. At-a-glance consent activity and recent audit events.
         </p>
-        {session.profile?.isFallback ? (
-          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-sm text-amber-950">
-            Limited mode: staff profile could not be loaded from the database. Sign-out and check{" "}
-            <code className="font-mono text-xs">DATABASE_URL</code>, then try again.
-          </p>
-        ) : null}
-        {data.dataError ? (
-          <p className="mt-3 rounded-lg border border-red-200 bg-red-50/80 px-3 py-2 text-sm text-red-900">
-            Stats could not be loaded: {data.dataError}. Layout and navigation remain available.
-          </p>
-        ) : null}
+        <AdminNotice kind="profile" visible={Boolean(session.profile?.isFallback)} />
+        <AdminNotice kind="stats" visible={data.statsUnavailable} />
       </header>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
           <CardHeader className="pb-2">
             <CardDescription className="text-[var(--text-muted)]">Clients</CardDescription>
-            <CardTitle className="font-serif text-3xl text-[var(--text-charcoal)]">{data.clients}</CardTitle>
+            <CardTitle className="font-serif text-3xl text-[var(--text-charcoal)]">
+              {data.statsUnavailable && data.clients === 0 ? "—" : data.clients}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <Link href="/admin/clients" className="text-sm font-medium text-[var(--accent-forest)] hover:underline">
@@ -152,7 +168,9 @@ export default async function DashboardPage() {
         <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
           <CardHeader className="pb-2">
             <CardDescription className="text-[var(--text-muted)]">Engagements</CardDescription>
-            <CardTitle className="font-serif text-3xl text-[var(--text-charcoal)]">{data.engagements}</CardTitle>
+            <CardTitle className="font-serif text-3xl text-[var(--text-charcoal)]">
+              {data.statsUnavailable && data.engagements === 0 ? "—" : data.engagements}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <Link href="/admin/engagements" className="text-sm font-medium text-[var(--accent-forest)] hover:underline">
@@ -163,7 +181,9 @@ export default async function DashboardPage() {
         <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
           <CardHeader className="pb-2">
             <CardDescription className="text-[var(--text-muted)]">Awaiting client</CardDescription>
-            <CardTitle className="font-serif text-3xl text-[var(--text-charcoal)]">{data.awaiting}</CardTitle>
+            <CardTitle className="font-serif text-3xl text-[var(--text-charcoal)]">
+              {data.statsUnavailable && data.awaiting === 0 ? "—" : data.awaiting}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-[var(--text-muted)]">OTP consent in progress</p>
@@ -172,7 +192,9 @@ export default async function DashboardPage() {
         <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
           <CardHeader className="pb-2">
             <CardDescription className="text-[var(--text-muted)]">Approved</CardDescription>
-            <CardTitle className="font-serif text-3xl text-[var(--text-charcoal)]">{data.approved}</CardTitle>
+            <CardTitle className="font-serif text-3xl text-[var(--text-charcoal)]">
+              {data.statsUnavailable && data.approved === 0 ? "—" : data.approved}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-[var(--text-muted)]">Locked records</p>
@@ -226,7 +248,9 @@ export default async function DashboardPage() {
                 {data.tableRows.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-10 text-center text-[var(--text-muted)]">
-                      No engagements yet.
+                      {data.statsUnavailable
+                        ? "Engagement list is temporarily unavailable."
+                        : "No engagements yet."}
                     </td>
                   </tr>
                 ) : null}
@@ -255,7 +279,11 @@ export default async function DashboardPage() {
                 </li>
               ))}
               {data.recentActivity.length === 0 ? (
-                <li className="py-6 text-center text-sm text-[var(--text-muted)]">No audit events yet.</li>
+                <li className="py-6 text-center text-sm text-[var(--text-muted)]">
+                  {data.activityUnavailable
+                    ? "Activity feed is temporarily unavailable."
+                    : "No audit events yet."}
+                </li>
               ) : null}
             </ul>
             <Link

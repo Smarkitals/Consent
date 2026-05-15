@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { devError, devLog, isDev } from "@/lib/dev-log";
 
 export function LoginForm({ nextPath }: { nextPath?: string }) {
   const [email, setEmail] = useState("");
@@ -42,13 +43,15 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
                 password,
               });
               if (signError) {
-                // eslint-disable-next-line no-console
-                console.error("[admin-auth:login-form] sign-in failed", signError.message);
-                setError(signError.message);
+                devError("[admin-auth:login-form] sign-in failed", signError);
+                setError(
+                  isDev
+                    ? signError.message
+                    : "We could not sign you in. Check your email and password, then try again."
+                );
                 return;
               }
-              // eslint-disable-next-line no-console
-              console.log("[admin-auth:login-form] sign-in ok", {
+              devLog("[admin-auth:login-form] sign-in ok", {
                 email: data.user?.email,
                 redirectTo: safeNext,
               });

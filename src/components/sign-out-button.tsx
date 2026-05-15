@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
+import { devLog } from "@/lib/dev-log";
 
 export function SignOutButton({ className }: { className?: string }) {
   const [pending, startTransition] = useTransition();
@@ -18,8 +19,7 @@ export function SignOutButton({ className }: { className?: string }) {
         startTransition(async () => {
           const supabase = createSupabaseBrowserClient();
           await supabase.auth.signOut();
-          // eslint-disable-next-line no-console
-          console.log("[admin-auth:sign-out] redirect reason: signed out → /admin/login");
+          devLog("[admin-auth:sign-out] signed out → /admin/login");
           window.location.assign("/admin/login");
         });
       }}
