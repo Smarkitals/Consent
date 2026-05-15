@@ -1,0 +1,464 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { EngagementStatus } from "@prisma/client";
+import { decryptInviteToken } from "@/lib/invite-cipher";
+import { getSiteUrl } from "@/lib/site-url";
+import { getActiveTemplate, getTemplateById } from "@/lib/agreement-template/db";
+import {
+  buildDefaultPlaceholderValues,
+  normalizePlaceholderValues,
+} from "@/lib/agreement-template/engine";
+import { MANDATORY_DECLARATIONS } from "@/lib/mandatory-declarations";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FilingSummaryForm, type FilingSummaryDraft } from "./filing-summary-form";
+import { ApprovalLinkPanel } from "./approval-link-panel";
+import { EngagementConsentPanel } from "@/components/admin/engagement-consent-panel";
+import { ConsentEmailStatusBadge } from "@/components/admin/consent-email-status-badge";
+import { EngagementTemplatePanel } from "./engagement-template-panel";
+import { EngagementDownloadButtons } from "@/components/admin/engagement-download-buttons";
+import { CopyLinkButton } from "@/components/copy-link-button";
+
+export const dynamic = "force-dynamic";
+
+function statusLabel(s: EngagementStatus) {
+  switch (s) {
+    case EngagementStatus.DRAFT:
+      return "Draft";
+    case EngagementStatus.AWAITING_APPROVAL:
+      return "Awaiting client approval";
+    case EngagementStatus.APPROVED:
+      return "Approved";
+    case EngagementStatus.REJECTED:
+      return "Rejected";
+    default:
+      return s;
+  }
+}
+
+export default async function EngagementDetailPage({ params }: { params: { id: string } }) {
+  const engagement = await prisma.itrEngagement.findUnique({
+    where: { id: params.id },
+    include: {
+      client: true,
+      filingSummary: true,
+      declarationAcceptances: true,
+      approvalTokens: { orderBy: { createdAt: "desc" }, take: 3 },
+      emailOtpLogs: { orderBy: { createdAt: "desc" }, take: 8 },
+    },
+  });
+  if (!engagement) notFound();
+
+  const auditLogs = await prisma.auditLog.findMany({
+    where: { entityType: "ItrEngagement", entityId: engagement.id },
+    orderBy: { createdAt: "desc" },
+    take: 15,
+    include: { user: { select: { email: true, name: true } } },
+  });
+
+  const activeToken = engagement.approvalTokens.find(
+    (t) => !t.revokedAt && !t.usedAt && t.expiresAt > new Date()
+  );
+  const raw = activeToken ? decryptInviteToken(activeToken.inviteCipherText) : null;
+  const initialCopyUrl = raw ? `${getSiteUrl()}/approve/${raw}` : null;
+
+  const locked = engagement.approvalLocked;
+  const fs = engagement.filingSummary;
+  const displayEmail = engagement.consentEmail ?? engagement.client.email;
+  const initial: FilingSummaryDraft = {
+    regime: fs?.regime ?? engagement.taxRegime ?? "",
+    grossTotalIncome: fs?.grossTotalIncome?.toString() ?? "",
+    totalDeductions: fs?.totalDeductions?.toString() ?? "",
+    taxableIncome: fs?.taxableIncome?.toString() ?? "",
+    taxPayable: fs?.taxPayable?.toString() ?? "",
+    taxesPaid: fs?.taxesPaid?.toString() ?? "",
+    refundDue: fs?.refundDue?.toString() ?? "",
+    balancePayable: fs?.balancePayable?.toString() ?? "",
+    notes: fs?.notes ?? "",
+  };
+
+  const template = engagement.agreementTemplateId
+    ? await getTemplateById(engagement.agreementTemplateId)
+    : await getActiveTemplate("ITR_ENGAGEMENT");
+
+  const placeholderValues =
+    normalizePlaceholderValues(engagement.placeholderValues) ??
+    normalizePlaceholderValues(engagement.templatePlaceholders) ??
+    (template
+      ? buildDefaultPlaceholderValues(template.placeholders, engagement.client, {
+          ASSESSMENT_YEAR: engagement.assessmentYear,
+          TEMPLATE_VERSION: String(template.templateVersion),
+        })
+      : {});
+
+  const declarationStatus = MANDATORY_DECLARATIONS.map((d) => {
+    const r = engagement.declarationAcceptances.find((x) => x.declarationKey === d.key);
+    return {
+      key: d.key,
+      text: d.text,
+      accepted: r?.accepted ?? false,
+      acceptedAt: r?.acceptedAt,
+    };
+  });
+  const allDeclarationsAccepted = declarationStatus.every((d) => d.accepted);
+
+  const latestOtp = engagement.emailOtpLogs[0] ?? null;
+  const renderedLetter =
+    engagement.renderedEngagementLetter?.trim() || engagement.engagementLetterText?.trim() || null;
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-forest)]">
+            ITR engagement
+          </p>
+          <h1 className="mt-2 font-serif text-3xl font-medium text-[var(--text-charcoal)]">
+            {engagement.assessmentYear}
+          </h1>
+          <p className="mt-2 font-mono text-sm text-[var(--accent-forest)]">{engagement.engagementCode}</p>
+          <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">Client {engagement.client.clientCode}</p>
+          <p className="mt-2 text-sm text-[var(--text-muted)]">
+            <Link
+              href={`/admin/clients/${engagement.clientId}`}
+              className="font-medium text-[var(--text-charcoal)] hover:underline"
+            >
+              {engagement.client.name}
+            </Link>
+            {engagement.taxRegime ? ` · ${engagement.taxRegime}` : null}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            <span className="rounded-full border border-[var(--border-soft)] bg-white/80 px-3 py-1 font-medium">
+              {statusLabel(engagement.status)}
+            </span>
+            <span className="rounded-full border border-[var(--border-soft)] bg-white/80 px-3 py-1 font-medium">
+              Approval: {engagement.approvalStatus}
+            </span>
+            <span className="rounded-full border border-[var(--border-soft)] bg-white/80 px-3 py-1 font-medium">
+              Doc v{engagement.documentVersion} · Template v{engagement.templateVersion}
+            </span>
+            <ConsentEmailStatusBadge status={engagement.consentEmailStatus} />
+            {locked ? (
+              <span className="rounded-full bg-[var(--accent-forest)]/10 px-3 py-1 font-medium text-[var(--accent-forest)]">
+                Locked
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <EngagementDownloadButtons engagementId={engagement.id} approved={locked} />
+      </div>
+
+      <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
+        <CardHeader>
+          <CardTitle className="font-serif text-lg text-[var(--text-charcoal)]">Engagement overview</CardTitle>
+          <CardDescription>Master identifiers and client contact for this filing.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Engagement ID</p>
+            <p className="mt-1 font-mono text-[var(--accent-forest)]">{engagement.engagementCode}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Client ID</p>
+            <p className="mt-1 font-mono text-[var(--text-charcoal)]">{engagement.client.clientCode}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Client name</p>
+            <p className="mt-1 font-medium text-[var(--text-charcoal)]">{engagement.client.name}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">PAN</p>
+            <p className="mt-1 font-mono text-[var(--text-charcoal)]">{engagement.client.pan ?? "—"}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Email</p>
+            <p className="mt-1 text-[var(--text-charcoal)]">{displayEmail}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Mobile</p>
+            <p className="mt-1 text-[var(--text-charcoal)]">{engagement.client.phone ?? "—"}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              Assessment year
+            </p>
+            <p className="mt-1 text-[var(--text-charcoal)]">{engagement.assessmentYear}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Financial year</p>
+            <p className="mt-1 text-[var(--text-charcoal)]">{engagement.financialYear ?? "—"}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Tax regime</p>
+            <p className="mt-1 text-[var(--text-charcoal)]">
+              {engagement.taxRegime ?? engagement.filingSummary?.regime ?? "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Email status</p>
+            <div className="mt-1">
+              <ConsentEmailStatusBadge status={engagement.consentEmailStatus} />
+            </div>
+            {engagement.consentEmailSentAt ? (
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                Sent {engagement.consentEmailSentAt.toLocaleString()}
+              </p>
+            ) : null}
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              Declaration status
+            </p>
+            <p className="mt-1 text-[var(--text-charcoal)]">
+              {allDeclarationsAccepted ? (
+                <span className="font-medium text-[var(--accent-forest)]">All accepted</span>
+              ) : (
+                `${declarationStatus.filter((d) => d.accepted).length} / ${declarationStatus.length} accepted`
+              )}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              Email verification
+            </p>
+            <p className="mt-1 text-[var(--text-charcoal)]">
+              {latestOtp ? (
+                <>
+                  <span className="font-medium">{latestOtp.status}</span>
+                  {latestOtp.verifiedAt ? (
+                    <span className="text-xs text-[var(--text-muted)]">
+                      {" "}
+                      · verified {latestOtp.verifiedAt.toLocaleString()}
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                "No OTP activity"
+              )}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {engagement.approvalLocked ? (
+        <Card className="border-[var(--accent-forest)]/25 bg-[var(--accent-forest)]/5">
+          <CardHeader>
+            <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Approved record</CardTitle>
+            <CardDescription>
+              Immutable after client OTP. Approved document version:{" "}
+              {engagement.approvedDocumentVersion ?? engagement.documentVersion}.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm text-[var(--text-charcoal)]">
+            {engagement.publicVerificationCode ? (
+              <p>
+                Verification code:{" "}
+                <span className="font-mono font-semibold">{engagement.publicVerificationCode}</span>
+              </p>
+            ) : null}
+            {engagement.approvedAt ? (
+              <p className="text-[var(--text-muted)]">Approved at {engagement.approvedAt.toLocaleString()}</p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm lg:col-span-1">
+          <CardHeader>
+            <CardTitle className="font-serif text-lg text-[var(--text-charcoal)]">Consent link</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {initialCopyUrl ? (
+              <>
+                <CopyLinkButton url={initialCopyUrl} />
+                <p className="text-xs text-[var(--text-muted)]">
+                  Expires {activeToken?.expiresAt.toLocaleString()}
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-[var(--text-muted)]">No active link — publish from panel below.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm lg:col-span-1">
+          <CardHeader>
+            <CardTitle className="font-serif text-lg text-[var(--text-charcoal)]">Mandatory declarations</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="mb-3 text-sm text-[var(--text-muted)]">
+              {allDeclarationsAccepted ? (
+                <span className="font-medium text-[var(--accent-forest)]">All accepted</span>
+              ) : (
+                <span>
+                  {declarationStatus.filter((d) => d.accepted).length} / {declarationStatus.length} accepted
+                </span>
+              )}
+            </p>
+            <ul className="space-y-2 text-xs text-[var(--text-charcoal)]">
+              {declarationStatus.map((d) => (
+                <li key={d.key} className="flex gap-2">
+                  <span className={d.accepted ? "text-[var(--accent-forest)]" : "text-[var(--text-muted)]"}>
+                    {d.accepted ? "✓" : "○"}
+                  </span>
+                  <span className="line-clamp-2">{d.text}</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm lg:col-span-1">
+          <CardHeader>
+            <CardTitle className="font-serif text-lg text-[var(--text-charcoal)]">Email OTP</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-[var(--text-charcoal)]">
+            {latestOtp ? (
+              <>
+                <p>
+                  Latest: <span className="font-medium">{latestOtp.status}</span>
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">To: {latestOtp.clientEmail}</p>
+                {latestOtp.sentAt ? (
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    Sent {latestOtp.sentAt.toLocaleString()}
+                  </p>
+                ) : null}
+                {latestOtp.verifiedAt ? (
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    Verified {latestOtp.verifiedAt.toLocaleString()}
+                  </p>
+                ) : null}
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Attempts: {latestOtp.attemptCount} · Expires{" "}
+                  {latestOtp.expiresAt.toLocaleString()}
+                </p>
+              </>
+            ) : (
+              <p className="text-[var(--text-muted)]">No email verification activity yet.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {renderedLetter ? (
+        <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
+          <CardHeader>
+            <CardTitle className="font-serif text-lg text-[var(--text-charcoal)]">Rendered agreement preview</CardTitle>
+            <CardDescription>Saved letter shown to the client on the consent portal.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="max-h-[28rem] overflow-y-auto rounded-lg border border-[var(--border-soft)] bg-[var(--surface-muted)]/20 p-5">
+              <pre className="whitespace-pre-wrap font-sans text-[0.8125rem] leading-[1.75] text-[var(--text-charcoal)]">
+                {renderedLetter}
+              </pre>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {template ? (
+        <div className="space-y-4">
+          <div>
+            <h2 className="font-serif text-xl font-medium text-[var(--text-charcoal)]">{template.templateName}</h2>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Universal agreement engine · {template.templateType.replace(/_/g, " ")} · Template v
+              {template.templateVersion}
+            </p>
+          </div>
+          <EngagementTemplatePanel
+            engagementId={engagement.id}
+            template={template}
+            client={engagement.client}
+            initialValues={placeholderValues}
+            locked={locked}
+          />
+        </div>
+      ) : (
+        <Card className="border-red-200 bg-red-50/50">
+          <CardContent className="py-6 text-sm text-red-800">Agreement template not found for this engagement.</CardContent>
+        </Card>
+      )}
+
+      <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
+        <CardHeader>
+          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Filing summary</CardTitle>
+          <CardDescription>Presented to the client after the engagement letter.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FilingSummaryForm engagementId={engagement.id} locked={locked} initial={initial} />
+        </CardContent>
+      </Card>
+
+      <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
+        <CardHeader>
+          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Consent email</CardTitle>
+          <CardDescription>
+            Send the secure consent link to the client email on this engagement. Requires a rendered engagement letter.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <EngagementConsentPanel
+            engagementId={engagement.id}
+            locked={locked}
+            hasRenderedLetter={Boolean(engagement.renderedEngagementLetter?.trim())}
+            consentEmail={displayEmail}
+            consentEmailStatus={engagement.consentEmailStatus}
+            consentEmailSentAt={engagement.consentEmailSentAt?.toISOString() ?? null}
+            consentEmailError={engagement.consentEmailError}
+            initialCopyUrl={initialCopyUrl}
+          />
+        </CardContent>
+      </Card>
+
+      <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
+        <CardHeader>
+          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Publish client consent</CardTitle>
+          <CardDescription>
+            Requires rendered engagement letter and filing summary. Client flow: landing → letter → summary →
+            declarations → OTP.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <ApprovalLinkPanel
+            engagementId={engagement.id}
+            locked={locked}
+            hasFilingSummary={Boolean(fs)}
+            hasRenderedLetter={Boolean(engagement.renderedEngagementLetter?.trim())}
+            status={engagement.status}
+            initialCopyUrl={initialCopyUrl}
+          />
+        </CardContent>
+      </Card>
+
+      <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
+        <CardHeader>
+          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Audit timeline</CardTitle>
+          <CardDescription className="text-[var(--text-muted)]">
+            Primary consent and activity history for this engagement — declarations, emails, OTP, and staff actions.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="space-y-3 text-sm">
+            {auditLogs.map((log) => (
+              <li key={log.id} className="border-b border-[var(--border-soft)]/70 pb-3 last:border-0">
+                <p className="font-medium text-[var(--text-charcoal)]">{log.action}</p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {log.createdAt.toLocaleString()}
+                  {log.user?.email ? ` · ${log.user.email}` : null}
+                </p>
+              </li>
+            ))}
+            {auditLogs.length === 0 ? (
+              <li className="text-[var(--text-muted)]">No audit events for this engagement.</li>
+            ) : null}
+          </ul>
+          <Link href="/admin/audit" className="mt-4 inline-block text-sm font-medium text-[var(--accent-forest)] hover:underline">
+            Full audit log
+          </Link>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

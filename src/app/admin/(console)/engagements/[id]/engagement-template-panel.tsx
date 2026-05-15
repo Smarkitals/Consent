@@ -1,0 +1,38 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { updateEngagementAgreementAction } from "@/lib/actions/engagements";
+import { UniversalAgreementForm } from "@/components/admin/universal-agreement-form";
+import type { AgreementTemplateRecord, PlaceholderValues } from "@/lib/agreement-template/types";
+
+export function EngagementTemplatePanel({
+  engagementId,
+  template,
+  client,
+  initialValues,
+  locked,
+}: {
+  engagementId: string;
+  template: AgreementTemplateRecord;
+  client: { name: string; email: string; phone: string | null; pan: string | null };
+  initialValues: PlaceholderValues;
+  locked: boolean;
+}) {
+  const router = useRouter();
+
+  return (
+    <UniversalAgreementForm
+      template={template}
+      client={client}
+      initialValues={initialValues}
+      locked={locked}
+      submitLabel="Save rendered agreement"
+      onSubmit={async (values) => {
+        const res = await updateEngagementAgreementAction(engagementId, values);
+        if (!res.ok) return { ok: false, error: res.error };
+        router.refresh();
+        return { ok: true };
+      }}
+    />
+  );
+}
