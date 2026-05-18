@@ -12,7 +12,11 @@ import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
 import { hashApprovalToken } from "@/lib/token-hash";
 import { resolveConsentRecipient } from "@/lib/consent-recipient";
-import { allDeclarationsAccepted, MANDATORY_DECLARATIONS } from "@/lib/mandatory-declarations";
+import {
+  allDeclarationsAccepted,
+  getDeclarationsForKind,
+  resolveDeclarationKind,
+} from "@/lib/mandatory-declarations";
 import { generateSixDigitOtp } from "@/lib/otp/generate";
 import { hashOtp, verifyOtpHash } from "@/lib/otp/hash";
 import {
@@ -63,7 +67,7 @@ async function findValidToken(rawToken: string) {
           client: true,
           filingSummary: true,
           declarationAcceptances: true,
-          agreementTemplate: { select: { templateName: true } },
+          agreementTemplate: { select: { templateName: true, templateType: true } },
         },
       },
     },
@@ -72,11 +76,23 @@ async function findValidToken(rawToken: string) {
 }
 
 async function requireAllDeclarations(engagementId: string) {
+  const engagement = await prisma.itrEngagement.findUnique({
+    where: { id: engagementId },
+    select: {
+      engagementKind: true,
+      agreementTemplate: { select: { templateType: true } },
+    },
+  });
+  if (!engagement) return false;
+  const kind = resolveDeclarationKind({
+    engagementKind: engagement.engagementKind,
+    templateType: engagement.agreementTemplate?.templateType,
+  });
   const records = await prisma.mandatoryDeclarationAcceptance.findMany({
     where: { engagementId },
     select: { declarationKey: true, accepted: true },
   });
-  return allDeclarationsAccepted(records);
+  return allDeclarationsAccepted(records, kind);
 }
 
 async function expireOpenOtpLogs(engagementId: string) {
@@ -347,7 +363,12 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
       accepted: d.accepted,
       acceptedAt: d.acceptedAt?.toISOString() ?? null,
     })),
-    mandatoryDeclarationCount: MANDATORY_DECLARATIONS.length,
+    mandatoryDeclarationCount: getDeclarationsForKind(
+      resolveDeclarationKind({
+        engagementKind: eng.engagementKind,
+        templateType: eng.agreementTemplate?.templateType,
+      })
+    ).length,
     emailOtpLogId: latest.id,
   };
 

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuditDownloadButtons } from "@/components/admin/audit-download-buttons";
 
 export const dynamic = "force-dynamic";
 
@@ -12,15 +13,18 @@ export default async function AuditPage() {
 
   return (
     <div className="space-y-8">
-      <header>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-forest)]">
-          Audit trail
-        </p>
-        <h1 className="mt-2 font-serif text-3xl font-medium text-[var(--text-charcoal)]">Consent history</h1>
-        <p className="mt-2 max-w-2xl text-sm text-[var(--text-muted)]">
-          Primary evidence system for Phase 1 — immutable log of engagements, declarations, consent emails, OTP
-          verification, and staff actions with IP and user agent where recorded.
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-forest)]">
+            Audit trail
+          </p>
+          <h1 className="mt-2 font-serif text-3xl font-medium text-[var(--text-charcoal)]">Consent history</h1>
+          <p className="mt-2 max-w-2xl text-sm text-[var(--text-muted)]">
+            Primary evidence system for Phase 1 — immutable log of engagements, declarations, consent emails, OTP
+            verification, and staff actions with IP and user agent where recorded.
+          </p>
+        </div>
+        <AuditDownloadButtons />
       </header>
       <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
         <CardHeader>

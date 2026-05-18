@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { hashApprovalToken } from "@/lib/token-hash";
-import { MANDATORY_DECLARATIONS } from "@/lib/mandatory-declarations";
+import { getDeclarationsForKind, resolveDeclarationKind } from "@/lib/mandatory-declarations";
 import { writeAuditLog, headersToAuditContext } from "@/lib/audit";
 
 export type FilingSummaryView = {
@@ -46,6 +46,7 @@ export type EngagementDocumentView = {
   filingSummary: FilingSummaryView;
   mandatoryDeclarations: DeclarationStatusView[];
   allDeclarationsAccepted: boolean;
+  declarationKind: "ITR" | "GST";
 };
 
 export type ApprovePortalState =
@@ -68,9 +69,10 @@ function dec(n: { toString(): string } | null | undefined) {
 }
 
 function buildDeclarationViews(
-  records: { declarationKey: string; declarationText: string; accepted: boolean; acceptedAt: Date | null }[]
+  records: { declarationKey: string; declarationText: string; accepted: boolean; acceptedAt: Date | null }[],
+  kind: "ITR" | "GST"
 ): DeclarationStatusView[] {
-  return MANDATORY_DECLARATIONS.map((d) => {
+  return getDeclarationsForKind(kind).map((d) => {
     const r = records.find((x) => x.declarationKey === d.key);
     return {
       key: d.key,
@@ -109,6 +111,8 @@ function buildDocumentView(e: {
     balancePayable: unknown;
     notes: string | null;
   } | null;
+  engagementKind?: string | null;
+  agreementTemplate?: { templateType: string } | null;
   declarationAcceptances: {
     declarationKey: string;
     declarationText: string;
@@ -118,7 +122,11 @@ function buildDocumentView(e: {
 }): EngagementDocumentView {
   const fs = e.filingSummary;
   const filingType = e.filingType?.trim() || e.itrType?.trim() || fs?.regime?.trim() || null;
-  const declarations = buildDeclarationViews(e.declarationAcceptances);
+  const declarationKind = resolveDeclarationKind({
+    engagementKind: e.engagementKind,
+    templateType: e.agreementTemplate?.templateType,
+  });
+  const declarations = buildDeclarationViews(e.declarationAcceptances, declarationKind);
   const letter =
     e.renderedEngagementLetter?.trim() || e.engagementLetterText?.trim() || null;
 
@@ -156,6 +164,7 @@ function buildDocumentView(e: {
       : null,
     mandatoryDeclarations: declarations,
     allDeclarationsAccepted: declarations.every((d) => d.accepted),
+    declarationKind,
   };
 }
 
@@ -168,6 +177,7 @@ export async function loadApprovePortal(rawToken: string): Promise<ApprovePortal
       engagement: {
         include: {
           client: true,
+          agreementTemplate: { select: { templateType: true, templateName: true } },
           filingSummary: true,
           declarationAcceptances: true,
         },

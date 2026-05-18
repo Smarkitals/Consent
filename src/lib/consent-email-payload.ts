@@ -2,6 +2,7 @@ import type { AgreementTemplate, Client, ItrEngagement } from "@prisma/client";
 import type { StaffProfile } from "@/lib/auth/admin-session";
 import type { ConsentEmailTemplateData } from "@/lib/email/templates/consent-email";
 import { deriveFinancialYear } from "@/lib/agreement-template/engine";
+import { engagementTypeLabel, kindFromTemplateType } from "@/lib/engagement-types";
 import { resolveEmployeeIdentity } from "@/lib/employee-identity";
 
 const DEFAULT_SERVICE_NAME = "Income Tax Return Filing";
@@ -13,8 +14,11 @@ export type EngagementForEmail = ItrEngagement & {
 };
 
 export function resolveServiceName(engagement: EngagementForEmail): string {
-  const name = engagement.agreementTemplate?.templateName?.trim();
-  if (name) return name;
+  if (engagement.engagementKind === "GST") return engagementTypeLabel("GST");
+  if (engagement.engagementKind === "ITR") return engagementTypeLabel("ITR");
+  if (engagement.agreementTemplate?.templateType) {
+    return engagementTypeLabel(kindFromTemplateType(engagement.agreementTemplate.templateType));
+  }
   const filing = engagement.filingType?.trim() || engagement.itrType?.trim();
   if (filing) return filing;
   return DEFAULT_SERVICE_NAME;
@@ -22,6 +26,12 @@ export function resolveServiceName(engagement: EngagementForEmail): string {
 
 export function resolveFinancialYear(engagement: EngagementForEmail): string {
   if (engagement.financialYear?.trim()) return engagement.financialYear.trim();
+  if (engagement.fyEndYear?.trim()) {
+    return `FY ending 31 March ${engagement.fyEndYear.trim()}`;
+  }
+  if (engagement.engagementKind === "GST") {
+    return engagement.assessmentYear?.trim() || "As applicable";
+  }
   return deriveFinancialYear(engagement.assessmentYear);
 }
 

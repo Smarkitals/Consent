@@ -4,11 +4,9 @@ import { EngagementStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ensureAllClientsHaveCodes } from "@/lib/client-code";
 import { ensureAllEngagementsHaveCodes } from "@/lib/engagement-code";
-import { decryptInviteToken } from "@/lib/invite-cipher";
-import { getSiteUrl } from "@/lib/site-url";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ConsentEmailStatusBadge } from "@/components/admin/consent-email-status-badge";
+import { engagementTypeLabel } from "@/lib/engagement-types";
 import { ClientEngagementRowActions } from "@/components/admin/client-engagement-row-actions";
 import { EditClientForm } from "./edit-client-form";
 
@@ -31,13 +29,7 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
       engagements: {
         orderBy: { createdAt: "desc" },
         include: {
-          agreementTemplate: { select: { templateName: true, templateType: true } },
-          approvalTokens: {
-            where: { revokedAt: null, usedAt: null, expiresAt: { gt: new Date() } },
-            orderBy: { createdAt: "desc" },
-            take: 1,
-          },
-          emailOtpLogs: { orderBy: { createdAt: "desc" }, take: 1 },
+          agreementTemplate: { select: { templateType: true } },
         },
       },
     },
@@ -59,8 +51,6 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
     include: { user: { select: { email: true, fullName: true, name: true } } },
   });
 
-  const base = getSiteUrl();
-
   return (
     <div className="space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -70,7 +60,7 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
           <p className="mt-2 font-mono text-sm text-[var(--accent-forest)]">{client.clientCode}</p>
         </div>
         <Link href={`/admin/engagements/new?clientId=${client.id}`}>
-          <Button variant="forest">Create new engagement</Button>
+          <Button variant="forest">Create engagement</Button>
         </Link>
       </header>
 
@@ -129,79 +119,42 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
           </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] text-left text-sm">
+          <table className="w-full min-w-[900px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--border-soft)] text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                 <th className="py-3 pr-3 font-medium">Engagement ID</th>
-                <th className="py-3 pr-3 font-medium">Service</th>
-                <th className="py-3 pr-3 font-medium">FY / AY</th>
-                <th className="py-3 pr-3 font-medium">Tax regime</th>
+                <th className="py-3 pr-3 font-medium">Engagement type</th>
                 <th className="py-3 pr-3 font-medium">Status</th>
-                <th className="py-3 pr-3 font-medium">Email</th>
-                <th className="py-3 pr-3 font-medium">OTP</th>
-                <th className="py-3 pr-3 font-medium">Created</th>
                 <th className="py-3 font-medium text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {client.engagements.map((e) => {
-                const tok = e.approvalTokens[0];
-                const raw = tok ? decryptInviteToken(tok.inviteCipherText) : null;
-                const copyUrl = raw ? `${base}/approve/${raw}` : null;
-                const otp = e.emailOtpLogs[0];
-                const service =
-                  e.agreementTemplate?.templateName?.replace(/_/g, " ") ??
-                  e.itrType ??
-                  "Income Tax Return Filing";
+                const typeLabel =
+                  e.engagementKind === "GST"
+                    ? engagementTypeLabel("GST")
+                    : e.agreementTemplate?.templateType === "GST_ENGAGEMENT"
+                      ? engagementTypeLabel("GST")
+                      : engagementTypeLabel("ITR");
 
                 return (
                   <tr key={e.id} className="border-b border-[var(--border-soft)]/70 last:border-0">
                     <td className="py-4 pr-3 font-mono text-xs text-[var(--text-charcoal)]">{e.engagementCode}</td>
-                    <td className="py-4 pr-3 text-[var(--text-charcoal)]">{service}</td>
-                    <td className="py-4 pr-3 text-xs text-[var(--text-muted)]">
-                      {e.financialYear ?? "—"}
-                      <br />
-                      {e.assessmentYear}
-                    </td>
-                    <td className="py-4 pr-3 text-[var(--text-charcoal)]">{e.taxRegime ?? "—"}</td>
+                    <td className="py-4 pr-3 text-[var(--text-charcoal)]">{typeLabel}</td>
                     <td className="py-4 pr-3 text-[var(--text-charcoal)]">{statusLabel[e.status]}</td>
-                    <td className="py-4 pr-3">
-                      <ConsentEmailStatusBadge status={e.consentEmailStatus} />
-                      {e.sentByName ? (
-                        <p className="mt-1 text-[10px] text-[var(--text-muted)]">by {e.sentByName}</p>
-                      ) : null}
-                    </td>
-                    <td className="py-4 pr-3 text-xs text-[var(--text-muted)]">
-                      {otp ? (
-                        <>
-                          <span className="font-medium text-[var(--text-charcoal)]">{otp.status}</span>
-                          {otp.verifiedAt ? (
-                            <span className="block">Verified {otp.verifiedAt.toLocaleString()}</span>
-                          ) : null}
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="py-4 pr-3 text-xs text-[var(--text-muted)]">
-                      {e.createdAt.toLocaleDateString()}
-                    </td>
                     <td className="py-4 text-right">
                       <ClientEngagementRowActions
                         engagementId={e.id}
                         hasRenderedLetter={Boolean(e.renderedEngagementLetter?.trim())}
                         consentEmail={e.consentEmail ?? client.email}
                       />
-                      {copyUrl ? (
-                        <p className="mt-2 text-[10px] text-[var(--text-muted)]">Link ready</p>
-                      ) : null}
                     </td>
                   </tr>
                 );
               })}
               {client.engagements.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-[var(--text-muted)]">
+                  <td colSpan={4} className="py-12 text-center text-[var(--text-muted)]">
                     No engagements yet.
                   </td>
                 </tr>

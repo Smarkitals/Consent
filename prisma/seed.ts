@@ -1,6 +1,6 @@
 import { PrismaClient, UserRole } from "@prisma/client";
 import { buildPlaceholderFields } from "../src/lib/agreement-template/engine";
-import { ITR_ENGAGEMENT_TEMPLATE_BODY } from "../src/lib/agreement-template/seed-bodies";
+import { GST_ENGAGEMENT_TEMPLATE_BODY, ITR_ENGAGEMENT_TEMPLATE_BODY } from "../src/lib/agreement-template/seed-bodies";
 import { ensureAllClientsHaveCodes } from "../src/lib/client-code";
 import { ensureAllEngagementsHaveCodes } from "../src/lib/engagement-code";
 
@@ -24,6 +24,25 @@ async function main() {
     update: {
       templateBody: ITR_ENGAGEMENT_TEMPLATE_BODY,
       placeholders: itrFields,
+      isActive: true,
+    },
+  });
+
+  const gstFields = buildPlaceholderFields(GST_ENGAGEMENT_TEMPLATE_BODY);
+  await prisma.agreementTemplate.upsert({
+    where: { id: "seed-gst-engagement-v1" },
+    create: {
+      id: "seed-gst-engagement-v1",
+      templateName: "GST Compliance & Return Filing Engagement Letter",
+      templateType: "GST_ENGAGEMENT",
+      templateVersion: 1,
+      templateBody: GST_ENGAGEMENT_TEMPLATE_BODY,
+      placeholders: gstFields,
+      isActive: true,
+    },
+    update: {
+      templateBody: GST_ENGAGEMENT_TEMPLATE_BODY,
+      placeholders: gstFields,
       isActive: true,
     },
   });
@@ -52,7 +71,7 @@ async function main() {
 
   // eslint-disable-next-line no-console
   console.log(
-    `Seeded: agreement template (ITR_ENGAGEMENT v1), staff row ${email} (ADMIN), client/engagement codes backfilled. Add matching Supabase Auth user to sign in.`
+    `Seeded: ITR + GST agreement templates, staff row ${email} (ADMIN), client/engagement codes backfilled.`
   );
 }
 

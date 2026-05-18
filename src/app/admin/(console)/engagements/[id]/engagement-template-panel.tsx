@@ -11,12 +11,14 @@ export function EngagementTemplatePanel({
   client,
   initialValues,
   locked,
+  allowedKeys,
 }: {
   engagementId: string;
   template: AgreementTemplateRecord;
   client: { name: string; email: string; phone: string | null; pan: string | null };
   initialValues: PlaceholderValues;
   locked: boolean;
+  allowedKeys?: Set<string>;
 }) {
   const router = useRouter();
 
@@ -25,6 +27,7 @@ export function EngagementTemplatePanel({
       template={template}
       client={client}
       initialValues={initialValues}
+      allowedKeys={allowedKeys}
       locked={locked}
       submitLabel="Save rendered agreement"
       onSubmit={async (values) => {

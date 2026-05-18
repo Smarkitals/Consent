@@ -88,9 +88,9 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  auditLogs              AuditLog[]
-  engagementsCreated     ItrEngagement[] @relation("EngagementCreatedBy")
-  consentEmailsSent      ItrEngagement[] @relation("ConsentEmailSentBy")
+  auditLogs          AuditLog[]
+  engagementsCreated ItrEngagement[] @relation("EngagementCreatedBy")
+  consentEmailsSent  ItrEngagement[] @relation("ConsentEmailSentBy")
 }
 
 model Client {
@@ -100,7 +100,7 @@ model Client {
   name       String
   email      String
   phone      String?
-  pan        String?
+  pan        String?  @unique
   address    String?  @db.Text
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -113,62 +113,68 @@ model Client {
 }
 
 model ItrEngagement {
-  id                       String             @id @default(cuid())
-  clientId                 String
-  client                   Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  id                        String             @id @default(cuid())
+  clientId                  String
+  client                    Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
   /// ENGLLP-0120-001 — auto-generated per client sequence
-  engagementCode           String             @unique
-  assessmentYear           String
+  engagementCode            String             @unique
+  /// ITR | GST — drives declarations and consent UX
+  engagementKind            String             @default("ITR")
+  assessmentYear            String
   /// Old Regime | New Regime — also mirrored on filing summary when present
-  taxRegime                String?
+  taxRegime                 String?
   /// Email used for consent link and engagement communications
-  consentEmail             String?
-  consentEmailStatus       ConsentEmailStatus @default(NOT_SENT)
-  consentEmailSentAt       DateTime?
-  consentEmailError        String?            @db.Text
-  sentByUserId             String?
-  sentByUser               User?              @relation("ConsentEmailSentBy", fields: [sentByUserId], references: [id])
-  sentByEmail              String?
-  sentByName               String?
-  sentByDesignation        String?
-  engagementReference      String?
-  status                   EngagementStatus   @default(DRAFT)
-  documentVersion          Int                @default(1)
-  approvalStatus           ApprovalStatus     @default(PENDING)
-  approvalLocked           Boolean            @default(false)
-  approvedAt               DateTime?
-  approvedDocumentVersion  Int?
-  riskDeclarationText      String?            @db.Text
-  clientAuthorizationText  String?            @db.Text
-  filingType               String?
-  financialYear            String?
-  itrType                  String?
-  clientCategory           String?
-  jurisdictionCity         String?
-  modeOfAcceptance         String?
-  place                    String?
-  agreementTemplateId      String?
-  agreementTemplate        AgreementTemplate? @relation(fields: [agreementTemplateId], references: [id])
-  templateVersion          Int                @default(1)
+  consentEmail              String?
+  consentEmailStatus        ConsentEmailStatus @default(NOT_SENT)
+  consentEmailSentAt        DateTime?
+  consentEmailError         String?            @db.Text
+  sentByUserId              String?
+  sentByUser                User?              @relation("ConsentEmailSentBy", fields: [sentByUserId], references: [id])
+  sentByEmail               String?
+  sentByName                String?
+  sentByDesignation         String?
+  engagementReference       String?
+  status                    EngagementStatus   @default(DRAFT)
+  documentVersion           Int                @default(1)
+  approvalStatus            ApprovalStatus     @default(PENDING)
+  approvalLocked            Boolean            @default(false)
+  approvedAt                DateTime?
+  approvedDocumentVersion   Int?
+  riskDeclarationText       String?            @db.Text
+  clientAuthorizationText   String?            @db.Text
+  filingType                String?
+  financialYear             String?
+  itrType                   String?
+  clientCategory            String?
+  jurisdictionCity          String?
+  modeOfAcceptance          String?
+  place                     String?
+  engagementStartDate       DateTime?
+  fyEndYear                 String?
+  outOfPocketExpenses       String?
+  paymentTerms              String?            @db.Text
+  agreementTemplateId       String?
+  agreementTemplate         AgreementTemplate? @relation(fields: [agreementTemplateId], references: [id])
+  templateVersion           Int                @default(1)
   /// Universal placeholder values (UPPER_SNAKE keys)
-  placeholderValues        Json?
+  placeholderValues         Json?
   /// @deprecated use placeholderValues — kept for backward compatibility
-  templatePlaceholders     Json?
-  renderedEngagementLetter String?            @db.Text
-  engagementLetterText     String?            @db.Text
-  importantDeclarationsText String?         @db.Text
-  consentClausesText       String?            @db.Text
-  approvalCertificateData  Json?
-  publicVerificationCode   String?            @unique
-  createdById              String?
-  createdBy                User?              @relation("EngagementCreatedBy", fields: [createdById], references: [id])
-  createdAt                DateTime           @default(now())
-  updatedAt                DateTime           @updatedAt
+  templatePlaceholders      Json?
+  renderedEngagementLetter  String?            @db.Text
+  engagementLetterText      String?            @db.Text
+  importantDeclarationsText String?            @db.Text
+  consentClausesText        String?            @db.Text
+  approvalCertificateData   Json?
+  publicVerificationCode    String?            @unique
+  createdById               String?
+  createdBy                 User?              @relation("EngagementCreatedBy", fields: [createdById], references: [id])
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
 
-  filingSummary            ItrFilingSummary?
-  approvalTokens           ApprovalToken[]
-  declarationAcceptances   MandatoryDeclarationAcceptance[]
-  emailOtpLogs             EmailOtpLog[]
+  filingSummary          ItrFilingSummary?
+  approvalTokens         ApprovalToken[]
+  declarationAcceptances MandatoryDeclarationAcceptance[]
+  emailOtpLogs           EmailOtpLog[]
 
   @@index([clientId])
   @@index([status])
@@ -198,35 +204,35 @@ model EmailOtpLog {
 }
 
 model ItrFilingSummary {
-  id              String          @id @default(cuid())
-  engagementId    String          @unique
-  engagement      ItrEngagement   @relation(fields: [engagementId], references: [id], onDelete: Cascade)
-  documentVersion Int             @default(1)
-  regime          String?
-  grossTotalIncome Decimal?       @db.Decimal(18, 2)
-  totalDeductions  Decimal?       @db.Decimal(18, 2)
-  taxableIncome    Decimal?       @db.Decimal(18, 2)
-  taxPayable       Decimal?       @db.Decimal(18, 2)
-  taxesPaid        Decimal?       @db.Decimal(18, 2)
-  refundDue        Decimal?       @db.Decimal(18, 2)
-  balancePayable   Decimal?       @db.Decimal(18, 2)
-  notes            String?        @db.Text
+  id               String        @id @default(cuid())
+  engagementId     String        @unique
+  engagement       ItrEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  documentVersion  Int           @default(1)
+  regime           String?
+  grossTotalIncome Decimal?      @db.Decimal(18, 2)
+  totalDeductions  Decimal?      @db.Decimal(18, 2)
+  taxableIncome    Decimal?      @db.Decimal(18, 2)
+  taxPayable       Decimal?      @db.Decimal(18, 2)
+  taxesPaid        Decimal?      @db.Decimal(18, 2)
+  refundDue        Decimal?      @db.Decimal(18, 2)
+  balancePayable   Decimal?      @db.Decimal(18, 2)
+  notes            String?       @db.Text
   extended         Json?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 }
 
 model ApprovalToken {
-  id               String          @id @default(cuid())
+  id               String        @id @default(cuid())
   engagementId     String
-  engagement       ItrEngagement   @relation(fields: [engagementId], references: [id], onDelete: Cascade)
-  tokenHash        String          @unique
+  engagement       ItrEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  tokenHash        String        @unique
   /// Encrypted raw token for staff copy/resend (CONSENT_INVITE_SECRET). Cleared when used.
-  inviteCipherText String?         @db.Text
+  inviteCipherText String?       @db.Text
   expiresAt        DateTime
   usedAt           DateTime?
   revokedAt        DateTime?
-  createdAt        DateTime        @default(now())
+  createdAt        DateTime      @default(now())
 
   otpLogs OtpLog[]
 
@@ -234,18 +240,18 @@ model ApprovalToken {
 }
 
 model OtpLog {
-  id               String          @id @default(cuid())
-  approvalTokenId  String
-  approvalToken    ApprovalToken   @relation(fields: [approvalTokenId], references: [id], onDelete: Cascade)
-  status           OtpLogStatus    @default(CREATED)
-  documentVersion  Int
-  ipAddress        String?
-  userAgent        String?
-  attempts         Int             @default(0)
-  lastAttemptAt    DateTime?
-  verifiedAt       DateTime?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  id              String        @id @default(cuid())
+  approvalTokenId String
+  approvalToken   ApprovalToken @relation(fields: [approvalTokenId], references: [id], onDelete: Cascade)
+  status          OtpLogStatus  @default(CREATED)
+  documentVersion Int
+  ipAddress       String?
+  userAgent       String?
+  attempts        Int           @default(0)
+  lastAttemptAt   DateTime?
+  verifiedAt      DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([approvalTokenId])
 }
@@ -267,19 +273,19 @@ model AuditLog {
 }
 
 model MandatoryDeclarationAcceptance {
-  id               String        @id @default(cuid())
-  engagementId     String
-  engagement       ItrEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
-  clientId         String
-  client           Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  declarationKey   String
-  declarationText  String        @db.Text
-  accepted         Boolean       @default(false)
-  acceptedAt       DateTime?
-  ipAddress        String?
-  userAgent        String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id              String        @id @default(cuid())
+  engagementId    String
+  engagement      ItrEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  clientId        String
+  client          Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  declarationKey  String
+  declarationText String        @db.Text
+  accepted        Boolean       @default(false)
+  acceptedAt      DateTime?
+  ipAddress       String?
+  userAgent       String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@unique([engagementId, declarationKey])
   @@index([engagementId])

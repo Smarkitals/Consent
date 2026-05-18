@@ -1,16 +1,31 @@
 import Link from "next/link";
-import { EngagementStatus } from "@prisma/client";
+import { Suspense } from "react";
+import { EngagementStatus, type Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ensureAllClientsHaveCodes } from "@/lib/client-code";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ClientsSearchBar } from "@/components/admin/clients-search-bar";
 
 export const dynamic = "force-dynamic";
 
-export default async function ClientsPage() {
+export default async function ClientsPage({ searchParams }: { searchParams: { q?: string } }) {
   await ensureAllClientsHaveCodes();
 
+  const q = searchParams.q?.trim();
+  const where: Prisma.ClientWhereInput | undefined = q
+    ? {
+        OR: [
+          { name: { contains: q, mode: "insensitive" } },
+          { pan: { contains: q.toUpperCase(), mode: "insensitive" } },
+          { clientCode: { contains: q.toUpperCase(), mode: "insensitive" } },
+          { email: { contains: q, mode: "insensitive" } },
+        ],
+      }
+    : undefined;
+
   const clients = await prisma.client.findMany({
+    where,
     orderBy: { updatedAt: "desc" },
     take: 200,
     include: {
@@ -65,10 +80,16 @@ export default async function ClientsPage() {
         </Link>
       </header>
 
+      <Suspense fallback={null}>
+        <ClientsSearchBar initialQuery={q} />
+      </Suspense>
+
       <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
         <CardHeader>
           <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">All clients</CardTitle>
-          <CardDescription className="text-[var(--text-muted)]">Latest 200 clients by activity.</CardDescription>
+          <CardDescription className="text-[var(--text-muted)]">
+            {q ? `Results for “${q}”.` : "Latest 200 clients by activity."}
+          </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <table className="w-full min-w-[1000px] text-left text-sm">
@@ -110,7 +131,17 @@ export default async function ClientsPage() {
               {rows.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-[var(--text-muted)]">
-                    No clients yet. Create one to start an engagement.
+                    {q ? (
+                      <>
+                        No clients found for &ldquo;{q}&rdquo;. Try another name or PAN, or{" "}
+                        <Link href="/admin/clients/new" className="font-medium text-[var(--accent-forest)] hover:underline">
+                          create a new client
+                        </Link>
+                        .
+                      </>
+                    ) : (
+                      "No clients yet. Create one to start an engagement."
+                    )}
                   </td>
                 </tr>
               ) : null}

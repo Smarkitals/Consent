@@ -9,7 +9,8 @@ import {
   buildDefaultPlaceholderValues,
   normalizePlaceholderValues,
 } from "@/lib/agreement-template/engine";
-import { MANDATORY_DECLARATIONS } from "@/lib/mandatory-declarations";
+import { engagementTypeLabel, placeholderKeysForKind } from "@/lib/engagement-types";
+import { getDeclarationsForKind, resolveDeclarationKind } from "@/lib/mandatory-declarations";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FilingSummaryForm, type FilingSummaryDraft } from "./filing-summary-form";
 import { ApprovalLinkPanel } from "./approval-link-panel";
@@ -41,6 +42,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
     where: { id: params.id },
     include: {
       client: true,
+      agreementTemplate: { select: { templateType: true, templateName: true } },
       filingSummary: true,
       declarationAcceptances: true,
       approvalTokens: { orderBy: { createdAt: "desc" }, take: 3 },
@@ -77,9 +79,11 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
     notes: fs?.notes ?? "",
   };
 
+  const defaultTemplateType =
+    engagement.engagementKind === "GST" ? "GST_ENGAGEMENT" : "ITR_ENGAGEMENT";
   const template = engagement.agreementTemplateId
     ? await getTemplateById(engagement.agreementTemplateId)
-    : await getActiveTemplate("ITR_ENGAGEMENT");
+    : await getActiveTemplate(defaultTemplateType);
 
   const placeholderValues =
     normalizePlaceholderValues(engagement.placeholderValues) ??
@@ -91,11 +95,15 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
         })
       : {});
 
-  const declarationStatus = MANDATORY_DECLARATIONS.map((d) => {
+  const declKind = resolveDeclarationKind({
+    engagementKind: engagement.engagementKind,
+    templateType: engagement.agreementTemplate?.templateType,
+  });
+  const declarationStatus = getDeclarationsForKind(declKind).map((d) => {
     const r = engagement.declarationAcceptances.find((x) => x.declarationKey === d.key);
     return {
       key: d.key,
-      text: d.text,
+      text: r?.declarationText ?? d.text,
       accepted: r?.accepted ?? false,
       acceptedAt: r?.acceptedAt,
     };
@@ -111,7 +119,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-forest)]">
-            ITR engagement
+            {engagementTypeLabel(declKind === "GST" ? "GST" : "ITR")}
           </p>
           <h1 className="mt-2 font-serif text-3xl font-medium text-[var(--text-charcoal)]">
             {engagement.assessmentYear}
@@ -178,22 +186,49 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Mobile</p>
             <p className="mt-1 text-[var(--text-charcoal)]">{engagement.client.phone ?? "—"}</p>
           </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              Assessment year
-            </p>
-            <p className="mt-1 text-[var(--text-charcoal)]">{engagement.assessmentYear}</p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Financial year</p>
-            <p className="mt-1 text-[var(--text-charcoal)]">{engagement.financialYear ?? "—"}</p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Tax regime</p>
-            <p className="mt-1 text-[var(--text-charcoal)]">
-              {engagement.taxRegime ?? engagement.filingSummary?.regime ?? "—"}
-            </p>
-          </div>
+          {declKind === "GST" ? (
+            <>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Engagement start
+                </p>
+                <p className="mt-1 text-[var(--text-charcoal)]">
+                  {engagement.engagementStartDate
+                    ? engagement.engagementStartDate.toLocaleDateString("en-IN")
+                    : "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  FY ending year
+                </p>
+                <p className="mt-1 text-[var(--text-charcoal)]">{engagement.fyEndYear ?? "—"}</p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Assessment year
+                </p>
+                <p className="mt-1 text-[var(--text-charcoal)]">{engagement.assessmentYear}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Financial year
+                </p>
+                <p className="mt-1 text-[var(--text-charcoal)]">{engagement.financialYear ?? "—"}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Tax regime
+                </p>
+                <p className="mt-1 text-[var(--text-charcoal)]">
+                  {engagement.taxRegime ?? engagement.filingSummary?.regime ?? "—"}
+                </p>
+              </div>
+            </>
+          )}
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Email status</p>
             <div className="mt-1">
@@ -372,6 +407,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
             template={template}
             client={engagement.client}
             initialValues={placeholderValues}
+            allowedKeys={placeholderKeysForKind(declKind)}
             locked={locked}
           />
         </div>
@@ -381,15 +417,17 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
         </Card>
       )}
 
-      <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
-        <CardHeader>
-          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Filing summary</CardTitle>
-          <CardDescription>Presented to the client after the engagement letter.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FilingSummaryForm engagementId={engagement.id} locked={locked} initial={initial} />
-        </CardContent>
-      </Card>
+      {declKind === "ITR" ? (
+        <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
+          <CardHeader>
+            <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Filing summary</CardTitle>
+            <CardDescription>Presented to the client after the engagement letter.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FilingSummaryForm engagementId={engagement.id} locked={locked} initial={initial} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
         <CardHeader>

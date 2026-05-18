@@ -7,6 +7,8 @@ import { requireStaffUser } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
 import { allocateNextClientCode } from "@/lib/client-code";
+import { DUPLICATE_PAN_MESSAGE, normalizePan } from "@/lib/pan";
+import { Prisma } from "@prisma/client";
 
 const clientSchema = z.object({
   name: z.string().min(1),
@@ -24,19 +26,33 @@ export async function createClientAction(input: z.infer<typeof clientSchema>) {
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip");
   const ua = h.get("user-agent");
 
-  const client = await prisma.$transaction(async (tx) => {
-    const clientCode = await allocateNextClientCode(tx);
-    return tx.client.create({
-      data: {
-        clientCode,
-        name: parsed.data.name.trim(),
-        email: parsed.data.email.trim().toLowerCase(),
-        phone: parsed.data.phone?.trim() || null,
-        pan: parsed.data.pan?.trim().toUpperCase() || null,
-        address: parsed.data.address?.trim() || null,
-      },
+  const pan = normalizePan(parsed.data.pan);
+  if (pan) {
+    const existing = await prisma.client.findUnique({ where: { pan } });
+    if (existing) return { ok: false as const, error: DUPLICATE_PAN_MESSAGE };
+  }
+
+  let client;
+  try {
+    client = await prisma.$transaction(async (tx) => {
+      const clientCode = await allocateNextClientCode(tx);
+      return tx.client.create({
+        data: {
+          clientCode,
+          name: parsed.data.name.trim(),
+          email: parsed.data.email.trim().toLowerCase(),
+          phone: parsed.data.phone?.trim() || null,
+          pan,
+          address: parsed.data.address?.trim() || null,
+        },
+      });
     });
-  });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return { ok: false as const, error: DUPLICATE_PAN_MESSAGE };
+    }
+    throw e;
+  }
 
   await writeAuditLog(
     {
@@ -61,16 +77,31 @@ export async function updateClientAction(id: string, input: z.infer<typeof clien
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip");
   const ua = h.get("user-agent");
 
-  await prisma.client.update({
-    where: { id },
-    data: {
-      name: parsed.data.name.trim(),
-      email: parsed.data.email.trim().toLowerCase(),
-      phone: parsed.data.phone?.trim() || null,
-      pan: parsed.data.pan?.trim().toUpperCase() || null,
-      address: parsed.data.address?.trim() || null,
-    },
-  });
+  const pan = normalizePan(parsed.data.pan);
+  if (pan) {
+    const existing = await prisma.client.findFirst({
+      where: { pan, id: { not: id } },
+    });
+    if (existing) return { ok: false as const, error: DUPLICATE_PAN_MESSAGE };
+  }
+
+  try {
+    await prisma.client.update({
+      where: { id },
+      data: {
+        name: parsed.data.name.trim(),
+        email: parsed.data.email.trim().toLowerCase(),
+        phone: parsed.data.phone?.trim() || null,
+        pan,
+        address: parsed.data.address?.trim() || null,
+      },
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return { ok: false as const, error: DUPLICATE_PAN_MESSAGE };
+    }
+    throw e;
+  }
 
   await writeAuditLog(
     { entityType: "Client", entityId: id, action: "CLIENT_UPDATED" },

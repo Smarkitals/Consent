@@ -21,6 +21,11 @@ import type { AgreementTemplateType, PlaceholderValues } from "@/lib/agreement-t
 import { formatEngagementReference } from "@/lib/engagement-reference";
 import { allocateNextEngagementCode } from "@/lib/engagement-code";
 import { normalizeEngagementEmail, validateEngagementEmail } from "@/lib/validation/email";
+import {
+  filterPlaceholderFieldsForKind,
+  kindFromTemplateType,
+  templateTypeForKind,
+} from "@/lib/engagement-types";
 
 const createSchema = z.object({
   clientId: z.string().min(1),
@@ -36,19 +41,54 @@ function requestMeta() {
   };
 }
 
-function syncLegacyEngagementFields(values: PlaceholderValues) {
+function parseOptionalDate(value: string | undefined): Date | null {
+  if (!value?.trim()) return null;
+  const d = new Date(value.trim());
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function syncLegacyEngagementFields(
+  values: PlaceholderValues,
+  templateType: AgreementTemplateType
+) {
   const clientEmail = values.CLIENT_EMAIL?.trim() || null;
-  return {
-    assessmentYear: values.ASSESSMENT_YEAR?.trim() || "2025-26",
-    financialYear: values.FINANCIAL_YEAR?.trim() || null,
-    itrType: values.ITR_TYPE?.trim() || null,
-    taxRegime: values.TAX_REGIME?.trim() || null,
+  const kind = kindFromTemplateType(templateType);
+  const shared = {
     consentEmail: clientEmail ? normalizeEngagementEmail(clientEmail) : null,
     clientCategory: values.CLIENT_CATEGORY?.trim() || null,
     jurisdictionCity: values.JURISDICTION_CITY?.trim() || null,
     modeOfAcceptance: values.MODE_OF_ACCEPTANCE?.trim() || null,
     place: values.PLACE?.trim() || null,
+    paymentTerms: values.PAYMENT_TERMS?.trim() || values.BILLING_TERMS?.trim() || null,
+    engagementKind: kind,
+  };
+
+  if (kind === "GST") {
+    const fyEnd = values.FY_END_YEAR?.trim() || "";
+    const fyLabel = fyEnd ? `FY ending 31 March ${fyEnd}` : "GST";
+    return {
+      ...shared,
+      assessmentYear: fyLabel,
+      financialYear: values.FINANCIAL_YEAR?.trim() || fyLabel,
+      itrType: null,
+      taxRegime: null,
+      filingType: "GST Compliance & Return Filing",
+      engagementStartDate: parseOptionalDate(values.ENGAGEMENT_START_DATE),
+      fyEndYear: fyEnd || null,
+      outOfPocketExpenses: values.OUT_OF_POCKET_EXPENSES?.trim() || null,
+    };
+  }
+
+  return {
+    ...shared,
+    assessmentYear: values.ASSESSMENT_YEAR?.trim() || "2025-26",
+    financialYear: values.FINANCIAL_YEAR?.trim() || null,
+    itrType: values.ITR_TYPE?.trim() || null,
+    taxRegime: values.TAX_REGIME?.trim() || null,
     filingType: values.ITR_TYPE?.trim() || null,
+    engagementStartDate: null,
+    fyEndYear: null,
+    outOfPocketExpenses: null,
   };
 }
 
@@ -98,11 +138,13 @@ export async function createEngagementAction(input: z.infer<typeof createSchema>
     TEMPLATE_VERSION: String(template.templateVersion),
   });
 
-  const validationError = validateRequiredFields(template.placeholders, editable);
+  const kind = kindFromTemplateType(template.templateType);
+  const fields = filterPlaceholderFieldsForKind(template.placeholders, kind);
+  const validationError = validateRequiredFields(fields, editable);
   if (validationError) return { ok: false as const, error: validationError };
 
   const rendered = renderAgreement(template.templateBody, editable);
-  const legacy = syncLegacyEngagementFields(editable);
+  const legacy = syncLegacyEngagementFields(editable, template.templateType);
   const { ip, ua } = requestMeta();
 
   const engagement = await prisma.$transaction(async (tx) => {
@@ -169,20 +211,28 @@ export async function updateEngagementAgreementAction(
   });
   if (!engagement) return { ok: false as const, error: "Engagement not found" };
 
+  const kind =
+    engagement.engagementKind === "GST"
+      ? "GST"
+      : engagement.engagementKind === "ITR"
+        ? "ITR"
+        : kindFromTemplateType(engagement.agreementTemplate?.templateType ?? "ITR_ENGAGEMENT");
+
   const template = engagement.agreementTemplate
     ? await getTemplateById(engagement.agreementTemplate.id)
-    : await getActiveTemplate("ITR_ENGAGEMENT");
+    : await getActiveTemplate(templateTypeForKind(kind));
   if (!template) return { ok: false as const, error: "Agreement template not found." };
 
   const editable: PlaceholderValues = stripFirmPlaceholderValues({
     ...placeholderValues,
     TEMPLATE_VERSION: String(template.templateVersion),
   });
-  const validationError = validateRequiredFields(template.placeholders, editable);
+  const fields = filterPlaceholderFieldsForKind(template.placeholders, kind);
+  const validationError = validateRequiredFields(fields, editable);
   if (validationError) return { ok: false as const, error: validationError };
 
   const rendered = renderAgreement(template.templateBody, editable);
-  const legacy = syncLegacyEngagementFields(editable);
+  const legacy = syncLegacyEngagementFields(editable, template.templateType);
   const { ip, ua } = requestMeta();
 
   await prisma.$transaction(async (tx) => {
@@ -243,9 +293,16 @@ export async function getEngagementPlaceholderValuesAction(engagementId: string)
     normalizePlaceholderValues(e.placeholderValues) ??
     normalizePlaceholderValues(e.templatePlaceholders);
 
+  const kind =
+    e.engagementKind === "GST"
+      ? "GST"
+      : e.engagementKind === "ITR"
+        ? "ITR"
+        : kindFromTemplateType(e.agreementTemplate?.templateType ?? "ITR_ENGAGEMENT");
+
   const template = e.agreementTemplateId
     ? await getTemplateById(e.agreementTemplateId)
-    : await getActiveTemplate("ITR_ENGAGEMENT");
+    : await getActiveTemplate(templateTypeForKind(kind));
 
   if (!template) return { ok: false as const, error: "Template not found" };
 

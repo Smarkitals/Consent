@@ -77,6 +77,7 @@ export function UniversalAgreementForm({
   template,
   client,
   initialValues,
+  allowedKeys,
   locked = false,
   submitLabel = "Save agreement",
   onPreview,
@@ -85,12 +86,17 @@ export function UniversalAgreementForm({
   template: AgreementTemplateRecord;
   client: { name: string; email: string; phone: string | null; pan: string | null };
   initialValues?: PlaceholderValues | null;
+  /** When set, only these placeholder keys are shown in the form. */
+  allowedKeys?: Set<string>;
   locked?: boolean;
   submitLabel?: string;
   onPreview?: (rendered: string, values: PlaceholderValues) => Promise<{ ok: boolean; error?: string }>;
   onSubmit: (values: PlaceholderValues, rendered: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
-  const fields = template.placeholders;
+  const fields = useMemo(() => {
+    if (!allowedKeys) return template.placeholders;
+    return template.placeholders.filter((f) => allowedKeys.has(f.key));
+  }, [template.placeholders, allowedKeys]);
   const [values, setValues] = useState<PlaceholderValues>(() => {
     const base =
       initialValues && Object.keys(initialValues).length > 0
@@ -109,7 +115,10 @@ export function UniversalAgreementForm({
     [template.templateBody, template.templateVersion, values]
   );
 
-  const sections = useMemo(() => groupFieldsBySection(fields), [fields]);
+  const sections = useMemo(() => {
+    const grouped = groupFieldsBySection(fields);
+    return grouped.filter((s) => s.fields.length > 0);
+  }, [fields]);
 
   const setValue = useCallback((key: string, v: string) => {
     setValues((prev) => ({ ...prev, [key]: v }));

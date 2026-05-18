@@ -78,7 +78,7 @@ export type PdfEngagementBundle = {
 
 const engagementInclude = {
   client: true,
-  agreementTemplate: { select: { templateName: true } },
+  agreementTemplate: { select: { templateName: true, templateType: true } },
   declarationAcceptances: { orderBy: { declarationKey: "asc" as const } },
   emailOtpLogs: {
     where: { status: EmailOtpLogStatus.VERIFIED },

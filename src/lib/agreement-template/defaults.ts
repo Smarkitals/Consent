@@ -25,6 +25,7 @@ export const DROPDOWN_OPTIONS = {
   ],
   JURISDICTION_CITY: ["Ghaziabad", "New Delhi", "Noida", "Gurugram", "Mumbai", "Bengaluru"],
   PLACE: ["Ghaziabad", "New Delhi", "Noida", "Gurugram"],
+  FY_END_YEAR: ["2023", "2024", "2025", "2026", "2027"],
 } as const;
 
 export type DropdownOptionKey = keyof typeof DROPDOWN_OPTIONS;

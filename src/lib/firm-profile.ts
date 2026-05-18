@@ -7,7 +7,7 @@ export const FIRM_NAME = "Smarkitals Strategist LLP";
 export const FIRM_LEGAL_DESCRIPTION = "a Limited Liability Partnership registered in India";
 export const FIRM_ADDRESS =
   "A908 Royal Garden, Shalimar City, Ghaziabad, Uttar Pradesh - 201005";
-export const FIRM_EMAIL = "info@smarkitals.in";
+export const FIRM_EMAIL = "consent@smarkitals.in";
 export const FIRM_CONTACT_NUMBER = "+91-9773946072";
 export const FIRM_LLPIN = "ACC-0464";
 export const AUTHORIZED_SIGNATORY_NAME = "Sanket Kulshrestha";

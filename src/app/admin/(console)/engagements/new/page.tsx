@@ -1,51 +1,49 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getActiveTemplate } from "@/lib/agreement-template/db";
-import { NewEngagementForm } from "./new-engagement-form";
+import { CreateEngagementWizard } from "@/components/admin/create-engagement-wizard";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewEngagementPage({ searchParams }: { searchParams: { clientId?: string } }) {
-  const clientId = searchParams.clientId;
-  if (!clientId) {
-    return (
-      <div className="space-y-4">
-        <h1 className="font-serif text-2xl font-medium text-[var(--text-charcoal)]">New engagement</h1>
-        <p className="text-sm text-[var(--text-muted)]">Open this page from a client record to attach the engagement.</p>
-        <Link href="/admin/clients" className="text-sm font-medium text-[var(--accent-forest)] hover:underline">
-          Go to clients
-        </Link>
-      </div>
-    );
-  }
-
-  const [client, template] = await Promise.all([
-    prisma.client.findUnique({ where: { id: clientId } }),
+export default async function NewEngagementPage({
+  searchParams,
+}: {
+  searchParams: { clientId?: string };
+}) {
+  const [itrTemplate, gstTemplate] = await Promise.all([
     getActiveTemplate("ITR_ENGAGEMENT"),
+    getActiveTemplate("GST_ENGAGEMENT"),
   ]);
-  if (!client) notFound();
-  if (!template) {
+
+  if (!itrTemplate || !gstTemplate) {
     return (
       <p className="text-sm text-red-600">
-        No active ITR agreement template. Run database seed or create a template in the system.
+        Missing active agreement template(s). Run database seed:{" "}
+        <code className="text-xs">npx tsx prisma/seed.ts</code>
       </p>
     );
   }
 
+  let preselectedClientId = searchParams.clientId;
+  if (preselectedClientId) {
+    const exists = await prisma.client.findUnique({ where: { id: preselectedClientId }, select: { id: true } });
+    if (!exists) preselectedClientId = undefined;
+  }
+
   return (
     <div className="space-y-8">
-      <div>
+      <header>
         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-forest)]">
-          New agreement · {template.templateType.replace(/_/g, " ")}
+          New engagement
         </p>
-        <h1 className="mt-2 font-serif text-3xl font-medium text-[var(--text-charcoal)]">{client.name}</h1>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">{client.email}</p>
-      </div>
-      <NewEngagementForm
-        clientId={client.id}
-        client={{ name: client.name, email: client.email, phone: client.phone, pan: client.pan }}
-        template={template}
+        <h1 className="mt-2 font-serif text-3xl font-medium text-[var(--text-charcoal)]">Create engagement</h1>
+        <p className="mt-2 text-sm text-[var(--text-muted)]">
+          Select a client and engagement type, then complete the agreement fields.
+        </p>
+      </header>
+      <CreateEngagementWizard
+        itrTemplate={itrTemplate}
+        gstTemplate={gstTemplate}
+        preselectedClientId={preselectedClientId}
       />
     </div>
   );

@@ -5,7 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
 import { hashApprovalToken } from "@/lib/token-hash";
-import { MANDATORY_DECLARATIONS, allDeclarationsAccepted } from "@/lib/mandatory-declarations";
+import {
+  allDeclarationsAccepted,
+  getDeclarationsForKind,
+  resolveDeclarationKind,
+} from "@/lib/mandatory-declarations";
 
 function requestMeta() {
   const h = headers();
@@ -24,7 +28,38 @@ async function findValidToken(rawToken: string) {
       usedAt: null,
       expiresAt: { gt: new Date() },
     },
-    include: { engagement: { include: { client: true } } },
+    include: {
+      engagement: {
+        include: {
+          client: true,
+          agreementTemplate: { select: { templateType: true } },
+        },
+      },
+    },
+  });
+}
+
+function declarationKindFromToken(
+  token: NonNullable<Awaited<ReturnType<typeof findValidToken>>>
+) {
+  return resolveDeclarationKind({
+    engagementKind: token.engagement.engagementKind,
+    templateType: token.engagement.agreementTemplate?.templateType,
+  });
+}
+
+function mapDeclarationStatus(
+  kind: ReturnType<typeof resolveDeclarationKind>,
+  records: { declarationKey: string; declarationText: string; accepted: boolean; acceptedAt: Date | null }[]
+) {
+  return getDeclarationsForKind(kind).map((d) => {
+    const r = records.find((x) => x.declarationKey === d.key);
+    return {
+      key: d.key,
+      text: r?.declarationText ?? d.text,
+      accepted: r?.accepted ?? false,
+      acceptedAt: r?.acceptedAt?.toISOString() ?? null,
+    };
   });
 }
 
@@ -34,14 +69,15 @@ export async function setMandatoryDeclarationAction(
   accepted: boolean
 ) {
   const ctx = requestMeta();
-  const decl = MANDATORY_DECLARATIONS.find((d) => d.key === declarationKey);
-  if (!decl) return { ok: false as const, error: "Unknown declaration." };
-
   const token = await findValidToken(rawToken);
   if (!token) return { ok: false as const, error: "Invalid or expired approval link." };
   if (token.engagement.approvalLocked) {
     return { ok: false as const, error: "This engagement is already approved." };
   }
+
+  const kind = declarationKindFromToken(token);
+  const decl = getDeclarationsForKind(kind).find((d) => d.key === declarationKey);
+  if (!decl) return { ok: false as const, error: "Unknown declaration." };
 
   await prisma.mandatoryDeclarationAcceptance.upsert({
     where: {
@@ -75,7 +111,7 @@ export async function setMandatoryDeclarationAction(
         entityType: "ItrEngagement",
         entityId: token.engagementId,
         action: "CLIENT_DECLARATION_ACCEPTED",
-        details: { declarationKey: decl.key },
+        details: { declarationKey: decl.key, declarationSet: kind },
       },
       { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
     );
@@ -89,11 +125,10 @@ export async function setMandatoryDeclarationAction(
   revalidatePath(`/approve/${rawToken}`);
   return {
     ok: true as const,
-    allAccepted: allDeclarationsAccepted(records),
+    allAccepted: allDeclarationsAccepted(records, kind),
   };
 }
 
-/** Accept all mandatory declarations in one step — each row stored individually with audit metadata. */
 export async function acceptAllMandatoryDeclarationsAction(rawToken: string) {
   const ctx = requestMeta();
   const token = await findValidToken(rawToken);
@@ -102,9 +137,11 @@ export async function acceptAllMandatoryDeclarationsAction(rawToken: string) {
     return { ok: false as const, error: "This engagement is already approved." };
   }
 
+  const kind = declarationKindFromToken(token);
+  const declarations = getDeclarationsForKind(kind);
   const now = new Date();
 
-  for (const decl of MANDATORY_DECLARATIONS) {
+  for (const decl of declarations) {
     const existing = await prisma.mandatoryDeclarationAcceptance.findUnique({
       where: {
         engagementId_declarationKey: {
@@ -147,7 +184,7 @@ export async function acceptAllMandatoryDeclarationsAction(rawToken: string) {
           entityType: "ItrEngagement",
           entityId: token.engagementId,
           action: "CLIENT_DECLARATION_ACCEPTED",
-          details: { declarationKey: decl.key },
+          details: { declarationKey: decl.key, declarationSet: kind },
         },
         { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
       );
@@ -156,22 +193,13 @@ export async function acceptAllMandatoryDeclarationsAction(rawToken: string) {
 
   const records = await prisma.mandatoryDeclarationAcceptance.findMany({
     where: { engagementId: token.engagementId },
-    select: { declarationKey: true, accepted: true, acceptedAt: true },
   });
 
   revalidatePath(`/approve/${rawToken}`);
   return {
     ok: true as const,
-    allAccepted: allDeclarationsAccepted(records),
-    declarations: MANDATORY_DECLARATIONS.map((d) => {
-      const r = records.find((x) => x.declarationKey === d.key);
-      return {
-        key: d.key,
-        text: d.text,
-        accepted: r?.accepted ?? false,
-        acceptedAt: r?.acceptedAt?.toISOString() ?? null,
-      };
-    }),
+    allAccepted: allDeclarationsAccepted(records, kind),
+    declarations: mapDeclarationStatus(kind, records),
   };
 }
 
@@ -179,21 +207,14 @@ export async function getMandatoryDeclarationStatusAction(rawToken: string) {
   const token = await findValidToken(rawToken);
   if (!token) return { ok: false as const, error: "Invalid or expired approval link." };
 
+  const kind = declarationKindFromToken(token);
   const records = await prisma.mandatoryDeclarationAcceptance.findMany({
     where: { engagementId: token.engagementId },
   });
 
   return {
     ok: true as const,
-    declarations: MANDATORY_DECLARATIONS.map((d) => {
-      const r = records.find((x) => x.declarationKey === d.key);
-      return {
-        key: d.key,
-        text: d.text,
-        accepted: r?.accepted ?? false,
-        acceptedAt: r?.acceptedAt?.toISOString() ?? null,
-      };
-    }),
-    allAccepted: allDeclarationsAccepted(records),
+    declarations: mapDeclarationStatus(kind, records),
+    allAccepted: allDeclarationsAccepted(records, kind),
   };
 }

@@ -6,7 +6,7 @@ import {
   acceptAllMandatoryDeclarationsAction,
   getMandatoryDeclarationStatusAction,
 } from "@/lib/actions/mandatory-declarations";
-import { MANDATORY_DECLARATIONS } from "@/lib/mandatory-declarations";
+import { getDeclarationsForKind } from "@/lib/mandatory-declarations";
 import { cn } from "@/lib/utils";
 
 const MASTER_LABEL =
@@ -35,7 +35,11 @@ export function ApproveMandatoryDeclarationsSection({
   const [declarations, setDeclarations] = useState<DeclState[]>(
     doc.mandatoryDeclarations.length > 0
       ? doc.mandatoryDeclarations
-      : MANDATORY_DECLARATIONS.map((d) => ({ key: d.key, text: d.text, accepted: false }))
+      : getDeclarationsForKind(doc.declarationKind).map((d) => ({
+          key: d.key,
+          text: d.text,
+          accepted: false,
+        }))
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
