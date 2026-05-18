@@ -13,6 +13,20 @@ export const PLACEHOLDER_REGISTRY: Record<string, RegistryEntry> = {
   CLIENT_PHONE: { label: "Client phone", section: "client", inputType: "tel", required: false },
   CLIENT_PAN: { label: "Client PAN", section: "client", inputType: "text", required: false },
   CLIENT_GSTIN: { label: "Client GSTIN", section: "client", inputType: "text", required: false },
+  CONTACT_PERSON_NAME: {
+    label: "Contact person name",
+    section: "client",
+    inputType: "text",
+    required: true,
+  },
+  BUSINESS_NAME: { label: "Business name", section: "client", inputType: "text", required: true },
+  CONSTITUTION_OF_BUSINESS: {
+    label: "Constitution of business",
+    section: "client",
+    inputType: "select",
+    required: true,
+    dropdownOptions: [...DROPDOWN_OPTIONS.CONSTITUTION_OF_BUSINESS],
+  },
 
   ASSESSMENT_YEAR: {
     label: "Assessment year",
@@ -75,6 +89,38 @@ export const PLACEHOLDER_REGISTRY: Record<string, RegistryEntry> = {
     label: "Engagement start date",
     section: "engagement",
     inputType: "date",
+    required: false,
+  },
+  ENGAGEMENT_START_MONTH: {
+    label: "Engagement start month",
+    section: "engagement",
+    inputType: "select",
+    required: true,
+    dropdownOptions: [...DROPDOWN_OPTIONS.ENGAGEMENT_START_MONTH],
+  },
+  ENGAGEMENT_START_YEAR: {
+    label: "Engagement start year",
+    section: "engagement",
+    inputType: "select",
+    required: true,
+    dropdownOptions: [...DROPDOWN_OPTIONS.ENGAGEMENT_START_YEAR],
+  },
+  SCOPE_OF_ENGAGEMENT: {
+    label: "Scope of engagement",
+    section: "engagement",
+    inputType: "textarea",
+    required: true,
+  },
+  SCOPE_EXCLUSIONS: {
+    label: "Scope exclusions",
+    section: "engagement",
+    inputType: "textarea",
+    required: true,
+  },
+  FEES_AND_EXPENSES: {
+    label: "Fees and expenses",
+    section: "fees",
+    inputType: "textarea",
     required: true,
   },
   FY_END_YEAR: {

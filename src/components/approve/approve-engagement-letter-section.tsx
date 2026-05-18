@@ -56,11 +56,10 @@ export function ApproveEngagementLetterSection({
           id="engagement-letter-heading"
           className="font-serif text-2xl font-medium tracking-tight text-[var(--text-charcoal)] sm:text-3xl"
         >
-          Engagement letter
+          {doc.letterTitle}
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-[var(--text-slate)]">
-          Income Tax Return Filing Engagement Letter — Assessment Year {doc.assessmentYear}
-          {doc.financialYear ? ` (FY ${doc.financialYear})` : null}. Please read in full before continuing.
+          {doc.letterSubtitle}. Please read the agreement in full before continuing.
         </p>
         <div className="mt-8 rounded-xl border border-[var(--border-soft)] bg-[var(--surface-card)] shadow-sm">
           <div className="border-b border-[var(--border-soft)] bg-[var(--surface-muted)]/30 px-5 py-3.5 sm:px-6">

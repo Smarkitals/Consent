@@ -17,6 +17,7 @@ import {
   getDeclarationsForKind,
   resolveDeclarationKind,
 } from "@/lib/mandatory-declarations";
+import { finalizeEngagementAgreementOnAcceptance } from "@/lib/engagement-agreement";
 import { generateSixDigitOtp } from "@/lib/otp/generate";
 import { hashOtp, verifyOtpHash } from "@/lib/otp/hash";
 import {
@@ -398,6 +399,8 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
       },
     });
   });
+
+  await finalizeEngagementAgreementOnAcceptance(token.engagementId, approvedAt);
 
   await writeAuditLog(
     {

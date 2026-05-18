@@ -26,6 +26,33 @@ export const DROPDOWN_OPTIONS = {
   JURISDICTION_CITY: ["Ghaziabad", "New Delhi", "Noida", "Gurugram", "Mumbai", "Bengaluru"],
   PLACE: ["Ghaziabad", "New Delhi", "Noida", "Gurugram"],
   FY_END_YEAR: ["2023", "2024", "2025", "2026", "2027"],
+  ENGAGEMENT_START_MONTH: [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ],
+  ENGAGEMENT_START_YEAR: ["2025", "2026", "2027", "2028", "2029", "2030"],
+  CONSTITUTION_OF_BUSINESS: [
+    "Proprietorship",
+    "Partnership Firm",
+    "LLP",
+    "Private Limited Company",
+    "Public Limited Company",
+    "HUF",
+    "Trust",
+    "Society",
+    "AOP/BOI",
+    "Other",
+  ],
 } as const;
 
 export type DropdownOptionKey = keyof typeof DROPDOWN_OPTIONS;

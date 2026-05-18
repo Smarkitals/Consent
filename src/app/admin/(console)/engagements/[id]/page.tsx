@@ -18,6 +18,7 @@ import { EngagementConsentPanel } from "@/components/admin/engagement-consent-pa
 import { ConsentEmailStatusBadge } from "@/components/admin/consent-email-status-badge";
 import { EngagementTemplatePanel } from "./engagement-template-panel";
 import { EngagementDownloadButtons } from "@/components/admin/engagement-download-buttons";
+import { isConsentPublishReady } from "@/lib/consent-readiness";
 import { CopyLinkButton } from "@/components/copy-link-button";
 
 export const dynamic = "force-dynamic";
@@ -66,6 +67,13 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
 
   const locked = engagement.approvalLocked;
   const fs = engagement.filingSummary;
+  const consentReady = isConsentPublishReady({
+    renderedEngagementLetter: engagement.renderedEngagementLetter,
+    engagementKind: engagement.engagementKind,
+    storedTemplateType: engagement.storedTemplateType,
+    agreementTemplate: engagement.agreementTemplate,
+    filingSummary: fs,
+  });
   const displayEmail = engagement.consentEmail ?? engagement.client.email;
   const initial: FilingSummaryDraft = {
     regime: fs?.regime ?? engagement.taxRegime ?? "",
@@ -454,16 +462,17 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
         <CardHeader>
           <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Publish client consent</CardTitle>
           <CardDescription>
-            Requires rendered engagement letter and filing summary. Client flow: landing → letter → summary →
-            declarations → OTP.
+            {declKind === "GST"
+              ? "Requires a rendered GST engagement letter. Client flow: landing → agreement → declarations → OTP."
+              : "Requires rendered engagement letter and filing summary. Client flow: landing → letter → summary → declarations → OTP."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <ApprovalLinkPanel
             engagementId={engagement.id}
             locked={locked}
-            hasFilingSummary={Boolean(fs)}
-            hasRenderedLetter={Boolean(engagement.renderedEngagementLetter?.trim())}
+            requiresFilingSummary={consentReady.requiresFilingSummary}
+            readyToPublish={consentReady.ready}
             status={engagement.status}
             initialCopyUrl={initialCopyUrl}
           />

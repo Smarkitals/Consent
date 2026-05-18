@@ -21,6 +21,8 @@ export type SendConsentEmailParams = {
   employeeDesignation: string;
   employeeEmail?: string;
   employeePhone?: string;
+  variant?: "ITR" | "GST";
+  engagementPeriod?: string;
 };
 
 export type SendConsentEmailResult =
@@ -52,11 +54,14 @@ function logConsentEmailStatus(event: EmailLogEvent) {
 }
 
 function toTemplateData(params: SendConsentEmailParams): ConsentEmailTemplateData {
+  const variant = params.variant ?? "ITR";
   return {
+    variant,
     clientName: params.clientName,
     serviceName: params.serviceName,
     financialYear: params.financialYear,
     regime: params.taxRegime,
+    engagementPeriod: params.engagementPeriod ?? params.financialYear,
     consentLink: params.consentLink,
     employeeName: params.employeeName,
     employeeDesignation: params.employeeDesignation,

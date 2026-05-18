@@ -120,6 +120,8 @@ model ItrEngagement {
   engagementCode            String             @unique
   /// ITR | GST — drives declarations and consent UX
   engagementKind            String             @default("ITR")
+  /// Agreement template type snapshot at creation (ITR_ENGAGEMENT | GST_ENGAGEMENT)
+  storedTemplateType        AgreementTemplateType?
   assessmentYear            String
   /// Old Regime | New Regime — also mirrored on filing summary when present
   taxRegime                 String?
@@ -150,7 +152,17 @@ model ItrEngagement {
   modeOfAcceptance          String?
   place                     String?
   engagementStartDate       DateTime?
+  engagementStartMonth      String?
+  engagementStartYear       String?
   fyEndYear                 String?
+  contactPersonName         String?
+  businessName              String?
+  constitutionOfBusiness    String?
+  scopeOfEngagement         String?            @db.Text
+  scopeExclusions           String?            @db.Text
+  feesAndExpenses           String?            @db.Text
+  /// Set when client completes OTP verification
+  acceptanceDate            DateTime?
   outOfPocketExpenses       String?
   paymentTerms              String?            @db.Text
   agreementTemplateId       String?

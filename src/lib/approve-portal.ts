@@ -2,6 +2,13 @@ import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { hashApprovalToken } from "@/lib/token-hash";
 import { getDeclarationsForKind, resolveDeclarationKind } from "@/lib/mandatory-declarations";
+import { engagementTypeLabel, templateTypeForKind } from "@/lib/engagement-types";
+import { normalizePlaceholderValues, renderAgreement } from "@/lib/agreement-template/engine";
+import { getActiveTemplate, getTemplateById } from "@/lib/agreement-template/db";
+import {
+  formatAcceptanceDate,
+  resolveEngagementKind,
+} from "@/lib/engagement-agreement";
 import { writeAuditLog, headersToAuditContext } from "@/lib/audit";
 
 export type FilingSummaryView = {
@@ -47,6 +54,10 @@ export type EngagementDocumentView = {
   mandatoryDeclarations: DeclarationStatusView[];
   allDeclarationsAccepted: boolean;
   declarationKind: "ITR" | "GST";
+  letterTitle: string;
+  letterSubtitle: string;
+  templateName: string;
+  businessName: string | null;
 };
 
 export type ApprovePortalState =
@@ -112,7 +123,11 @@ function buildDocumentView(e: {
     notes: string | null;
   } | null;
   engagementKind?: string | null;
-  agreementTemplate?: { templateType: string } | null;
+  agreementTemplate?: { templateType: string; templateName: string } | null;
+  businessName?: string | null;
+  engagementStartMonth?: string | null;
+  engagementStartYear?: string | null;
+  fyEndYear?: string | null;
   declarationAcceptances: {
     declarationKey: string;
     declarationText: string;
@@ -129,6 +144,36 @@ function buildDocumentView(e: {
   const declarations = buildDeclarationViews(e.declarationAcceptances, declarationKind);
   const letter =
     e.renderedEngagementLetter?.trim() || e.engagementLetterText?.trim() || null;
+
+  const placeholders = normalizePlaceholderValues(
+    (e as { placeholderValues?: unknown }).placeholderValues ?? null
+  );
+  const businessName = e.businessName?.trim() || placeholders?.BUSINESS_NAME?.trim() || null;
+  const templateName =
+    e.agreementTemplate?.templateName?.trim() ||
+    (declarationKind === "GST"
+      ? engagementTypeLabel("GST")
+      : engagementTypeLabel("ITR"));
+
+  const letterTitle =
+    declarationKind === "GST"
+      ? "GST Compliance & Return Filing Engagement Letter"
+      : "Income Tax Return Filing Engagement Letter";
+
+  const startMonth =
+    e.engagementStartMonth?.trim() || placeholders?.ENGAGEMENT_START_MONTH?.trim() || "";
+  const startYear =
+    e.engagementStartYear?.trim() || placeholders?.ENGAGEMENT_START_YEAR?.trim() || "";
+  const fyEnd = e.fyEndYear?.trim() || placeholders?.FY_END_YEAR?.trim() || "";
+
+  const letterSubtitle =
+    declarationKind === "GST"
+      ? startMonth && startYear && fyEnd
+        ? `From ${startMonth} ${startYear} to FY ending 31 March ${fyEnd}`
+        : fyEnd
+          ? `FY ending 31 March ${fyEnd}`
+          : "GST compliance and return filing"
+      : `Assessment Year ${e.assessmentYear}${e.financialYear ? ` (FY ${e.financialYear})` : ""}`;
 
   return {
     engagementId: e.id,
@@ -165,6 +210,55 @@ function buildDocumentView(e: {
     mandatoryDeclarations: declarations,
     allDeclarationsAccepted: declarations.every((d) => d.accepted),
     declarationKind,
+    letterTitle,
+    letterSubtitle,
+    templateName,
+    businessName,
+  };
+}
+
+async function ensureEngagementLetterMatchesTemplate<
+  T extends {
+    id: string;
+    engagementKind: string;
+    storedTemplateType: string | null;
+    agreementTemplateId: string | null;
+    agreementTemplate: { templateType: string; templateName: string } | null;
+    renderedEngagementLetter: string | null;
+    engagementLetterText: string | null;
+    placeholderValues: unknown;
+    acceptanceDate: Date | null;
+    approvalLocked: boolean;
+  },
+>(engagement: T): Promise<T> {
+  const kind = resolveEngagementKind({
+    engagementKind: engagement.engagementKind,
+    storedTemplateType: engagement.storedTemplateType as import("@prisma/client").AgreementTemplateType | null,
+    agreementTemplateType: engagement.agreementTemplate?.templateType as import("@prisma/client").AgreementTemplateType | undefined,
+  });
+  const letter = engagement.renderedEngagementLetter?.trim() ?? "";
+  const wrongLetter =
+    (kind === "GST" && /INCOME TAX RETURN FILING/i.test(letter)) ||
+    (kind === "ITR" && /GST COMPLIANCE\s*&\s*RETURN FILING/i.test(letter));
+  if (!wrongLetter) return engagement;
+
+  const template = engagement.agreementTemplateId
+    ? await getTemplateById(engagement.agreementTemplateId)
+    : await getActiveTemplate(templateTypeForKind(kind));
+  if (!template || template.templateType !== templateTypeForKind(kind)) return engagement;
+
+  const values = { ...(normalizePlaceholderValues(engagement.placeholderValues) ?? {}) };
+  if (kind === "GST") {
+    values.ACCEPTANCE_DATE = engagement.acceptanceDate
+      ? formatAcceptanceDate(engagement.acceptanceDate)
+      : values.ACCEPTANCE_DATE?.trim() || "To be recorded upon OTP verification";
+  }
+
+  const rendered = renderAgreement(template.templateBody, values);
+  return {
+    ...engagement,
+    renderedEngagementLetter: rendered,
+    engagementLetterText: rendered,
   };
 }
 
@@ -189,7 +283,7 @@ export async function loadApprovePortal(rawToken: string): Promise<ApprovePortal
     return { kind: "invalid", message: "This approval link is not valid." };
   }
 
-  const e = token.engagement;
+  const e = await ensureEngagementLetterMatchesTemplate(token.engagement);
   const doc = buildDocumentView(e);
 
   if (e.approvalLocked && e.approvalStatus === "APPROVED") {

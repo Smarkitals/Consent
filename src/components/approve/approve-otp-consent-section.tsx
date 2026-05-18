@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { requestClientOtpAction, verifyClientOtpAction } from "@/app/approve/[token]/actions";
 import type { EngagementDocumentView } from "@/lib/approve-portal";
 import { maskEmail } from "@/lib/otp/mask-email";
@@ -26,6 +27,7 @@ export function ApproveOtpConsentSection({
   allDeclarationsAccepted: boolean;
   onSuccess: OnSuccess;
 }) {
+  const router = useRouter();
   const [otp, setOtp] = useState("");
   const [info, setInfo] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -136,6 +138,7 @@ export function ApproveOtpConsentSection({
                   approvedAt: res.approvedAt,
                   approvedDocumentVersion: res.approvedDocumentVersion,
                 });
+                router.refresh();
                 document.getElementById("consent-success")?.scrollIntoView({ behavior: "smooth", block: "start" });
               });
             }}

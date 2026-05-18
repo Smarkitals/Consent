@@ -1,6 +1,11 @@
 import { getFirmInjectionValues } from "@/lib/firm-profile";
 import { validateEngagementEmail } from "@/lib/validation/email";
 import { ACCEPTANCE_DEFAULTS } from "./defaults";
+import {
+  buildGstDefaultFeesAndExpenses,
+  GST_DEFAULT_SCOPE_EXCLUSIONS,
+  GST_DEFAULT_SCOPE_OF_ENGAGEMENT,
+} from "@/lib/gst-template-defaults";
 import { filterEditablePlaceholderKeys, isFirmLockedPlaceholder } from "./firm-keys";
 import { configForPlaceholderKey } from "./registry";
 import type {
@@ -129,6 +134,32 @@ export function buildDefaultPlaceholderValues(
   }
   if (!values.ENGAGEMENT_DATE) values.ENGAGEMENT_DATE = today;
   if (!values.AGREEMENT_DATE) values.AGREEMENT_DATE = today;
+
+  const isGstForm = fields.some((f) => f.key === "SCOPE_OF_ENGAGEMENT");
+  if (isGstForm) {
+    if (!values.CONTACT_PERSON_NAME) values.CONTACT_PERSON_NAME = client.name;
+    if (!values.BUSINESS_NAME) values.BUSINESS_NAME = client.name;
+    if (!values.SCOPE_OF_ENGAGEMENT) values.SCOPE_OF_ENGAGEMENT = GST_DEFAULT_SCOPE_OF_ENGAGEMENT;
+    if (!values.SCOPE_EXCLUSIONS) values.SCOPE_EXCLUSIONS = GST_DEFAULT_SCOPE_EXCLUSIONS;
+    if (!values.FEES_AND_EXPENSES) values.FEES_AND_EXPENSES = buildGstDefaultFeesAndExpenses();
+    const monthIdx = new Date().getMonth();
+    const months = [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ];
+    if (!values.ENGAGEMENT_START_MONTH) values.ENGAGEMENT_START_MONTH = months[monthIdx] ?? "April";
+    if (!values.ENGAGEMENT_START_YEAR) values.ENGAGEMENT_START_YEAR = String(new Date().getFullYear());
+  }
 
   return stripFirmPlaceholderValues({ ...values, ...extras });
 }

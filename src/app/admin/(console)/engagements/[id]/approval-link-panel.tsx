@@ -15,15 +15,15 @@ import { CopyLinkButton } from "@/components/copy-link-button";
 export function ApprovalLinkPanel({
   engagementId,
   locked,
-  hasFilingSummary,
-  hasRenderedLetter,
+  requiresFilingSummary,
+  readyToPublish,
   status,
   initialCopyUrl,
 }: {
   engagementId: string;
   locked: boolean;
-  hasFilingSummary: boolean;
-  hasRenderedLetter: boolean;
+  requiresFilingSummary: boolean;
+  readyToPublish: boolean;
   status: string;
   initialCopyUrl: string | null;
 }) {
@@ -42,7 +42,6 @@ export function ApprovalLinkPanel({
     );
   }
 
-  const readyToPublish = hasFilingSummary && hasRenderedLetter;
   const canPublish = readyToPublish && (status === "DRAFT" || status === "REJECTED" || status === "AWAITING_APPROVAL");
   const awaiting = status === "AWAITING_APPROVAL";
 
@@ -166,7 +165,9 @@ export function ApprovalLinkPanel({
 
       {!readyToPublish ? (
         <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-          Save the rendered engagement letter and complete the filing summary before sending a consent request.
+          {requiresFilingSummary
+            ? "Save the rendered engagement letter and complete the filing summary before sending a consent request."
+            : "Save the rendered GST engagement letter before sending a consent request."}
         </p>
       ) : null}
     </div>

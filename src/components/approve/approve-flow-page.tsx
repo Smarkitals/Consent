@@ -86,7 +86,7 @@ export function ApproveFlowPage({
         <ApproveConsentIntroSection />
         <SectionRule />
         <ApproveEngagementLetterSection doc={flow.doc} readOnly={readOnly} />
-        <ApproveFilingSummarySection doc={flow.doc} />
+        {flow.doc.declarationKind === "ITR" ? <ApproveFilingSummarySection doc={flow.doc} /> : null}
         {flow.kind === "pending" ? (
           <>
             <ApproveMandatoryDeclarationsSection

@@ -13,6 +13,7 @@ import { generateApprovalToken, hashApprovalToken } from "@/lib/token-hash";
 import { encryptInviteToken, decryptInviteToken } from "@/lib/invite-cipher";
 import { ConsentEmailStatus } from "@prisma/client";
 import { resolveConsentRecipient } from "@/lib/consent-recipient";
+import { isConsentPublishReady } from "@/lib/consent-readiness";
 import type { StaffProfile } from "@/lib/auth/admin-session";
 import { buildConsentEmailTemplateData } from "@/lib/consent-email-payload";
 import { sendEngagementConsentInvite } from "@/lib/email/consent-email-service";
@@ -70,6 +71,8 @@ async function emailClientLink(
     serviceName: templateData.serviceName,
     financialYear: templateData.financialYear,
     taxRegime: templateData.regime,
+    variant: templateData.variant,
+    engagementPeriod: templateData.engagementPeriod,
     consentLink: url,
     employeeName: templateData.employeeName,
     employeeDesignation: templateData.employeeDesignation,
@@ -135,14 +138,18 @@ export async function publishConsentRequestAction(engagementId: string) {
     where: { id: engagementId },
     include: { client: true, filingSummary: true, agreementTemplate: true },
   });
-  if (!engagement?.filingSummary) {
-    return { ok: false as const, error: "Filing summary is required before sending a consent request." };
-  }
-  if (!engagement.renderedEngagementLetter?.trim()) {
-    return {
-      ok: false as const,
-      error: "Rendered engagement letter is required before sending a consent request.",
-    };
+  const publishReady = engagement ? isConsentPublishReady(engagement) : { ready: false, requiresFilingSummary: true };
+  if (!engagement || !publishReady.ready) {
+    if (!engagement?.renderedEngagementLetter?.trim()) {
+      return {
+        ok: false as const,
+        error: "Rendered engagement letter is required before sending a consent request.",
+      };
+    }
+    if (publishReady.requiresFilingSummary) {
+      return { ok: false as const, error: "Filing summary is required before sending a consent request." };
+    }
+    return { ok: false as const, error: "Engagement is not ready for consent." };
   }
 
   const ctx = auditCtx();
@@ -208,11 +215,15 @@ export async function createApprovalLinkAction(engagementId: string) {
     where: { id: engagementId },
     include: { client: true, filingSummary: true, agreementTemplate: true },
   });
-  if (!engagement?.filingSummary) {
-    return { ok: false as const, error: "Complete filing summary before generating a link." };
-  }
-  if (!engagement.renderedEngagementLetter?.trim()) {
-    return { ok: false as const, error: "Rendered engagement letter is required." };
+  const linkReady = engagement ? isConsentPublishReady(engagement) : { ready: false, requiresFilingSummary: true };
+  if (!engagement || !linkReady.ready) {
+    if (!engagement?.renderedEngagementLetter?.trim()) {
+      return { ok: false as const, error: "Rendered engagement letter is required." };
+    }
+    if (linkReady.requiresFilingSummary) {
+      return { ok: false as const, error: "Complete filing summary before generating a link." };
+    }
+    return { ok: false as const, error: "Engagement is not ready for a consent link." };
   }
   if (engagement.status !== EngagementStatus.AWAITING_APPROVAL) {
     return {

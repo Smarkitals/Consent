@@ -35,7 +35,7 @@ async function main() {
       id: "seed-gst-engagement-v1",
       templateName: "GST Compliance & Return Filing Engagement Letter",
       templateType: "GST_ENGAGEMENT",
-      templateVersion: 1,
+      templateVersion: 2,
       templateBody: GST_ENGAGEMENT_TEMPLATE_BODY,
       placeholders: gstFields,
       isActive: true,
@@ -43,6 +43,7 @@ async function main() {
     update: {
       templateBody: GST_ENGAGEMENT_TEMPLATE_BODY,
       placeholders: gstFields,
+      templateVersion: 2,
       isActive: true,
     },
   });

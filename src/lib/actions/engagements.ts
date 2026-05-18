@@ -41,12 +41,6 @@ function requestMeta() {
   };
 }
 
-function parseOptionalDate(value: string | undefined): Date | null {
-  if (!value?.trim()) return null;
-  const d = new Date(value.trim());
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
 function syncLegacyEngagementFields(
   values: PlaceholderValues,
   templateType: AgreementTemplateType
@@ -66,28 +60,48 @@ function syncLegacyEngagementFields(
   if (kind === "GST") {
     const fyEnd = values.FY_END_YEAR?.trim() || "";
     const fyLabel = fyEnd ? `FY ending 31 March ${fyEnd}` : "GST";
+    const startMonth = values.ENGAGEMENT_START_MONTH?.trim() || null;
+    const startYear = values.ENGAGEMENT_START_YEAR?.trim() || null;
     return {
       ...shared,
+      storedTemplateType: "GST_ENGAGEMENT" as const,
       assessmentYear: fyLabel,
-      financialYear: values.FINANCIAL_YEAR?.trim() || fyLabel,
+      financialYear: fyLabel,
       itrType: null,
       taxRegime: null,
       filingType: "GST Compliance & Return Filing",
-      engagementStartDate: parseOptionalDate(values.ENGAGEMENT_START_DATE),
+      engagementStartDate: null,
+      engagementStartMonth: startMonth,
+      engagementStartYear: startYear,
       fyEndYear: fyEnd || null,
+      contactPersonName: values.CONTACT_PERSON_NAME?.trim() || null,
+      businessName: values.BUSINESS_NAME?.trim() || values.CLIENT_NAME?.trim() || null,
+      constitutionOfBusiness: values.CONSTITUTION_OF_BUSINESS?.trim() || null,
+      scopeOfEngagement: values.SCOPE_OF_ENGAGEMENT?.trim() || null,
+      scopeExclusions: values.SCOPE_EXCLUSIONS?.trim() || null,
+      feesAndExpenses: values.FEES_AND_EXPENSES?.trim() || null,
       outOfPocketExpenses: values.OUT_OF_POCKET_EXPENSES?.trim() || null,
     };
   }
 
   return {
     ...shared,
+    storedTemplateType: "ITR_ENGAGEMENT" as const,
     assessmentYear: values.ASSESSMENT_YEAR?.trim() || "2025-26",
     financialYear: values.FINANCIAL_YEAR?.trim() || null,
     itrType: values.ITR_TYPE?.trim() || null,
     taxRegime: values.TAX_REGIME?.trim() || null,
     filingType: values.ITR_TYPE?.trim() || null,
     engagementStartDate: null,
+    engagementStartMonth: null,
+    engagementStartYear: null,
     fyEndYear: null,
+    contactPersonName: null,
+    businessName: null,
+    constitutionOfBusiness: null,
+    scopeOfEngagement: null,
+    scopeExclusions: null,
+    feesAndExpenses: null,
     outOfPocketExpenses: null,
   };
 }
@@ -123,8 +137,15 @@ export async function createEngagementAction(input: z.infer<typeof createSchema>
   const parsed = createSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: "Invalid engagement data" };
 
-  const template = await getActiveTemplate(parsed.data.templateType as AgreementTemplateType);
+  const requestedType = parsed.data.templateType as AgreementTemplateType;
+  const template = await getActiveTemplate(requestedType);
   if (!template) return { ok: false as const, error: "No active agreement template found." };
+  if (template.templateType !== requestedType) {
+    return {
+      ok: false as const,
+      error: "Template type mismatch. Ensure the correct agreement template is active in the system.",
+    };
+  }
 
   const client = await prisma.client.findUnique({
     where: { id: parsed.data.clientId },
@@ -143,7 +164,12 @@ export async function createEngagementAction(input: z.infer<typeof createSchema>
   const validationError = validateRequiredFields(fields, editable);
   if (validationError) return { ok: false as const, error: validationError };
 
-  const rendered = renderAgreement(template.templateBody, editable);
+  const renderValues = { ...editable };
+  if (kind === "GST") {
+    renderValues.ACCEPTANCE_DATE = "To be recorded upon OTP verification";
+  }
+
+  const rendered = renderAgreement(template.templateBody, renderValues);
   const legacy = syncLegacyEngagementFields(editable, template.templateType);
   const { ip, ua } = requestMeta();
 

@@ -181,6 +181,8 @@ async function sendConsentEmailForEngagement(engagementId: string, action: "send
     serviceName: templateData.serviceName,
     financialYear: templateData.financialYear,
     taxRegime: templateData.regime,
+    variant: templateData.variant,
+    engagementPeriod: templateData.engagementPeriod,
     consentLink: url,
     employeeName: templateData.employeeName,
     employeeDesignation: templateData.employeeDesignation,
