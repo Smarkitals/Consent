@@ -9,7 +9,12 @@ import {
   buildDefaultPlaceholderValues,
   normalizePlaceholderValues,
 } from "@/lib/agreement-template/engine";
-import { engagementTypeLabel, placeholderKeysForKind } from "@/lib/engagement-types";
+import { placeholderKeysForKind } from "@/lib/engagement-types";
+import {
+  engagementMetaFrom,
+  getEngagementPeriodLabel,
+  getEngagementShortLabel,
+} from "@/lib/engagement-meta";
 import { getDeclarationsForKind, resolveDeclarationKind } from "@/lib/mandatory-declarations";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FilingSummaryForm, type FilingSummaryDraft } from "./filing-summary-form";
@@ -107,6 +112,17 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
     engagementKind: engagement.engagementKind,
     templateType: engagement.agreementTemplate?.templateType,
   });
+  const engagementMeta = engagementMetaFrom({
+    engagementKind: engagement.engagementKind,
+    storedTemplateType: engagement.storedTemplateType,
+    agreementTemplateType: engagement.agreementTemplate?.templateType,
+    assessmentYear: engagement.assessmentYear,
+    financialYear: engagement.financialYear,
+    fyEndYear: engagement.fyEndYear,
+    engagementStartMonth: engagement.engagementStartMonth,
+    engagementStartYear: engagement.engagementStartYear,
+    placeholderValues: engagement.placeholderValues,
+  });
   const declarationStatus = getDeclarationsForKind(declKind).map((d) => {
     const r = engagement.declarationAcceptances.find((x) => x.declarationKey === d.key);
     return {
@@ -126,12 +142,13 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-forest)]">
-            {engagementTypeLabel(declKind === "GST" ? "GST" : "ITR")}
-          </p>
-          <h1 className="mt-2 font-serif text-3xl font-medium text-[var(--text-charcoal)]">
-            {engagement.assessmentYear}
+          <span className="inline-flex rounded-full border border-[var(--accent-forest)]/25 bg-[var(--accent-forest)]/8 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-forest)]">
+            {getEngagementShortLabel(engagementMeta)}
+          </span>
+          <h1 className="mt-3 font-serif text-3xl font-medium text-[var(--text-charcoal)]">
+            {engagement.businessName?.trim() || engagement.client.name}
           </h1>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">{getEngagementPeriodLabel(engagementMeta)}</p>
           <p className="mt-2 font-mono text-sm text-[var(--accent-forest)]">{engagement.engagementCode}</p>
           <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">Client {engagement.client.clientCode}</p>
           <p className="mt-2 text-sm text-[var(--text-muted)]">

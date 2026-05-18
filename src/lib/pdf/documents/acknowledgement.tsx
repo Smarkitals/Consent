@@ -37,9 +37,14 @@ export function AcknowledgementPdfDocument({
         <MetaRow label="Client ID" value={bundle.client.clientCode} />
         <MetaRow label="Engagement ID" value={bundle.engagement.engagementCode} />
         <MetaRow label="Service" value={bundle.serviceName} />
-        <MetaRow label="Financial year" value={bundle.financialYear} />
-        <MetaRow label="Assessment year" value={bundle.engagement.assessmentYear} />
-        <MetaRow label="Tax regime" value={bundle.taxRegime} />
+        <MetaRow label="Engagement period" value={bundle.periodLabel} />
+        {!bundle.isGst ? (
+          <>
+            <MetaRow label="Financial year" value={bundle.financialYear} />
+            <MetaRow label="Assessment year" value={bundle.engagement.assessmentYear} />
+            <MetaRow label="Tax regime" value={bundle.taxRegime} />
+          </>
+        ) : null}
 
         <Text style={baseStyles.sectionTitle}>Consent verification</Text>
         <MetaRow label="OTP verified at" value={formatPdfDateTime(bundle.otpVerifiedAt)} />

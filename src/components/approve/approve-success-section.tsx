@@ -39,6 +39,8 @@ export function ApproveSuccessSection({
         <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-slate)]">
           Smarkitals Strategist LLP
         </p>
+        <p className="mt-4 text-sm font-medium text-[var(--text-charcoal)]">{doc.serviceLabel}</p>
+        <p className="mt-1 text-xs text-[var(--text-slate)]">{doc.periodLabel}</p>
         <dl className="mt-8 space-y-4 border-t border-[var(--border-soft)] pt-8 text-left text-sm">
           <div className="flex flex-col gap-1 sm:flex-row sm:justify-between">
             <dt className="text-[var(--text-slate)]">Timestamp</dt>

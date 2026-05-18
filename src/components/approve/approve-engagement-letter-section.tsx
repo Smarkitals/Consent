@@ -56,15 +56,13 @@ export function ApproveEngagementLetterSection({
           id="engagement-letter-heading"
           className="font-serif text-2xl font-medium tracking-tight text-[var(--text-charcoal)] sm:text-3xl"
         >
-          {doc.letterTitle}
+          {doc.letterHeading}
         </h2>
-        <p className="mt-3 text-sm leading-relaxed text-[var(--text-slate)]">
-          {doc.letterSubtitle}. Please read the agreement in full before continuing.
-        </p>
+        <p className="mt-3 text-sm leading-relaxed text-[var(--text-slate)]">{doc.letterSubheading}</p>
         <div className="mt-8 rounded-xl border border-[var(--border-soft)] bg-[var(--surface-card)] shadow-sm">
           <div className="border-b border-[var(--border-soft)] bg-[var(--surface-muted)]/30 px-5 py-3.5 sm:px-6">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-slate)]">
-              {doc.clientName} · Template v{doc.templateVersion}
+              {doc.clientName} · {doc.serviceLabel} · Template v{doc.templateVersion}
             </p>
           </div>
           <div className="max-h-[min(70vh,42rem)] overflow-y-auto px-5 py-6 sm:px-8 sm:py-8">

@@ -18,10 +18,10 @@ export function AgreementPdfDocument({
   const acceptedAt = bundle.engagement.approvedAt;
 
   return (
-    <Document title={`Signed Agreement — ${bundle.engagement.engagementCode}`}>
+    <Document title={`${bundle.documentTitle} — ${bundle.engagement.engagementCode}`}>
       <Page size="A4" style={baseStyles.page} wrap>
-        <PdfHeader subtitle="Signed Engagement Agreement" />
-        <Text style={baseStyles.docTitle}>Signed Engagement Agreement</Text>
+        <PdfHeader subtitle={bundle.documentTitle} />
+        <Text style={baseStyles.docTitle}>{bundle.documentTitle}</Text>
 
         <View style={baseStyles.certificateBox}>
           <MetaRow label="Client name" value={bundle.client.name} />

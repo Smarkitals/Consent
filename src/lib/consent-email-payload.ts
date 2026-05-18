@@ -2,9 +2,13 @@ import type { AgreementTemplate, Client, ItrEngagement } from "@prisma/client";
 import type { StaffProfile } from "@/lib/auth/admin-session";
 import type { ConsentEmailTemplateData } from "@/lib/email/templates/consent-email";
 import { deriveFinancialYear } from "@/lib/agreement-template/engine";
-import { engagementTypeLabel } from "@/lib/engagement-types";
 import { resolveEngagementKind } from "@/lib/engagement-agreement";
 import { resolveEmployeeIdentity } from "@/lib/employee-identity";
+import {
+  engagementMetaFrom,
+  getEngagementEmailPeriod,
+  getEngagementShortLabel,
+} from "@/lib/engagement-meta";
 import { normalizePlaceholderValues } from "@/lib/agreement-template/engine";
 
 const CONSENT_CONTACT_PHONE = "+91-9773946072";
@@ -14,19 +18,31 @@ export type EngagementForEmail = ItrEngagement & {
   agreementTemplate?: AgreementTemplate | null;
 };
 
+function metaFromEngagement(engagement: EngagementForEmail) {
+  return engagementMetaFrom({
+    engagementKind: engagement.engagementKind,
+    storedTemplateType: engagement.storedTemplateType,
+    agreementTemplateType: engagement.agreementTemplate?.templateType,
+    assessmentYear: engagement.assessmentYear,
+    financialYear: engagement.financialYear,
+    fyEndYear: engagement.fyEndYear,
+    engagementStartMonth: engagement.engagementStartMonth,
+    engagementStartYear: engagement.engagementStartYear,
+    placeholderValues: engagement.placeholderValues,
+  });
+}
+
 export function resolveServiceName(engagement: EngagementForEmail): string {
+  return getEngagementShortLabel(metaFromEngagement(engagement));
+}
+
+export function resolveFinancialYear(engagement: EngagementForEmail): string {
   const kind = resolveEngagementKind({
     engagementKind: engagement.engagementKind,
     storedTemplateType: engagement.storedTemplateType,
     agreementTemplateType: engagement.agreementTemplate?.templateType,
   });
-  return engagementTypeLabel(kind);
-}
-
-export function resolveFinancialYear(engagement: EngagementForEmail): string {
-  if (engagement.engagementKind === "GST" || engagement.storedTemplateType === "GST_ENGAGEMENT") {
-    return "";
-  }
+  if (kind === "GST") return "";
   if (engagement.financialYear?.trim()) return engagement.financialYear.trim();
   return deriveFinancialYear(engagement.assessmentYear);
 }
@@ -36,22 +52,7 @@ export function resolveTaxRegime(engagement: EngagementForEmail): string {
 }
 
 export function resolveGstEngagementPeriod(engagement: EngagementForEmail): string {
-  const placeholders = normalizePlaceholderValues(engagement.placeholderValues);
-  const month =
-    engagement.engagementStartMonth?.trim() ||
-    placeholders?.ENGAGEMENT_START_MONTH?.trim() ||
-    "";
-  const year =
-    engagement.engagementStartYear?.trim() ||
-    placeholders?.ENGAGEMENT_START_YEAR?.trim() ||
-    "";
-  const fyEnd =
-    engagement.fyEndYear?.trim() || placeholders?.FY_END_YEAR?.trim() || "";
-  if (month && year && fyEnd) {
-    return `From ${month} ${year} to FY ending 31 March ${fyEnd}`;
-  }
-  if (fyEnd) return `FY ending 31 March ${fyEnd}`;
-  return engagement.assessmentYear?.trim() || "As applicable";
+  return getEngagementEmailPeriod(metaFromEngagement(engagement));
 }
 
 export function resolveConsentEmailClientName(engagement: EngagementForEmail): string {
@@ -67,6 +68,7 @@ export function buildConsentEmailTemplateData(
   staff?: StaffProfile | null
 ): ConsentEmailTemplateData {
   const employee = resolveEmployeeIdentity(staff);
+  const meta = metaFromEngagement(engagement);
   const kind = resolveEngagementKind({
     engagementKind: engagement.engagementKind,
     storedTemplateType: engagement.storedTemplateType,
@@ -78,10 +80,10 @@ export function buildConsentEmailTemplateData(
   return {
     variant: isGst ? "GST" : "ITR",
     clientName: resolveConsentEmailClientName(engagement),
-    serviceName: resolveServiceName(engagement),
-    financialYear: isGst ? resolveGstEngagementPeriod(engagement) : resolveFinancialYear(engagement),
+    serviceName: getEngagementShortLabel(meta),
+    financialYear: isGst ? "" : resolveFinancialYear(engagement),
     regime: isGst ? "" : resolveTaxRegime(engagement),
-    engagementPeriod: isGst ? resolveGstEngagementPeriod(engagement) : undefined,
+    engagementPeriod: getEngagementEmailPeriod(meta),
     consentLink,
     employeeName: employee.employeeName,
     employeeDesignation: employee.employeeDesignation,

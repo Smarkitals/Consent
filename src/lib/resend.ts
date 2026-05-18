@@ -92,7 +92,7 @@ function getResendClient(): Resend | null {
  */
 export async function sendConsentEmail(params: SendConsentEmailParams): Promise<SendConsentEmailResult> {
   const to = params.to.trim();
-  const serviceName = params.serviceName.trim() || "Income Tax Return Filing";
+  const serviceName = params.serviceName.trim() || "Professional services";
 
   if (!to) {
     const error = "Recipient email is required.";

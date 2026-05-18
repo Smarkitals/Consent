@@ -2,7 +2,15 @@ import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { hashApprovalToken } from "@/lib/token-hash";
 import { getDeclarationsForKind, resolveDeclarationKind } from "@/lib/mandatory-declarations";
-import { engagementTypeLabel, templateTypeForKind } from "@/lib/engagement-types";
+import { templateTypeForKind } from "@/lib/engagement-types";
+import {
+  engagementMetaFrom,
+  getEngagementDisplaySubtitle,
+  getEngagementDisplayTitle,
+  getEngagementLetterDocumentTitle,
+  getEngagementPeriodLabel,
+  getEngagementShortLabel,
+} from "@/lib/engagement-meta";
 import { normalizePlaceholderValues, renderAgreement } from "@/lib/agreement-template/engine";
 import { getActiveTemplate, getTemplateById } from "@/lib/agreement-template/db";
 import {
@@ -54,9 +62,11 @@ export type EngagementDocumentView = {
   mandatoryDeclarations: DeclarationStatusView[];
   allDeclarationsAccepted: boolean;
   declarationKind: "ITR" | "GST";
-  letterTitle: string;
-  letterSubtitle: string;
-  templateName: string;
+  letterHeading: string;
+  letterSubheading: string;
+  serviceLabel: string;
+  periodLabel: string;
+  documentTitle: string;
   businessName: string | null;
 };
 
@@ -123,6 +133,7 @@ function buildDocumentView(e: {
     notes: string | null;
   } | null;
   engagementKind?: string | null;
+  storedTemplateType?: string | null;
   agreementTemplate?: { templateType: string; templateName: string } | null;
   businessName?: string | null;
   engagementStartMonth?: string | null;
@@ -149,31 +160,18 @@ function buildDocumentView(e: {
     (e as { placeholderValues?: unknown }).placeholderValues ?? null
   );
   const businessName = e.businessName?.trim() || placeholders?.BUSINESS_NAME?.trim() || null;
-  const templateName =
-    e.agreementTemplate?.templateName?.trim() ||
-    (declarationKind === "GST"
-      ? engagementTypeLabel("GST")
-      : engagementTypeLabel("ITR"));
 
-  const letterTitle =
-    declarationKind === "GST"
-      ? "GST Compliance & Return Filing Engagement Letter"
-      : "Income Tax Return Filing Engagement Letter";
-
-  const startMonth =
-    e.engagementStartMonth?.trim() || placeholders?.ENGAGEMENT_START_MONTH?.trim() || "";
-  const startYear =
-    e.engagementStartYear?.trim() || placeholders?.ENGAGEMENT_START_YEAR?.trim() || "";
-  const fyEnd = e.fyEndYear?.trim() || placeholders?.FY_END_YEAR?.trim() || "";
-
-  const letterSubtitle =
-    declarationKind === "GST"
-      ? startMonth && startYear && fyEnd
-        ? `From ${startMonth} ${startYear} to FY ending 31 March ${fyEnd}`
-        : fyEnd
-          ? `FY ending 31 March ${fyEnd}`
-          : "GST compliance and return filing"
-      : `Assessment Year ${e.assessmentYear}${e.financialYear ? ` (FY ${e.financialYear})` : ""}`;
+  const meta = engagementMetaFrom({
+    engagementKind: e.engagementKind,
+    storedTemplateType: e.storedTemplateType as import("@prisma/client").AgreementTemplateType | null | undefined,
+    agreementTemplateType: e.agreementTemplate?.templateType as import("@prisma/client").AgreementTemplateType | undefined,
+    assessmentYear: e.assessmentYear,
+    financialYear: e.financialYear,
+    fyEndYear: e.fyEndYear,
+    engagementStartMonth: e.engagementStartMonth,
+    engagementStartYear: e.engagementStartYear,
+    placeholderValues: (e as { placeholderValues?: unknown }).placeholderValues,
+  });
 
   return {
     engagementId: e.id,
@@ -210,9 +208,11 @@ function buildDocumentView(e: {
     mandatoryDeclarations: declarations,
     allDeclarationsAccepted: declarations.every((d) => d.accepted),
     declarationKind,
-    letterTitle,
-    letterSubtitle,
-    templateName,
+    letterHeading: getEngagementDisplayTitle(),
+    letterSubheading: getEngagementDisplaySubtitle(meta),
+    serviceLabel: getEngagementShortLabel(meta),
+    periodLabel: getEngagementPeriodLabel(meta),
+    documentTitle: getEngagementLetterDocumentTitle(meta),
     businessName,
   };
 }
@@ -221,7 +221,7 @@ async function ensureEngagementLetterMatchesTemplate<
   T extends {
     id: string;
     engagementKind: string;
-    storedTemplateType: string | null;
+    storedTemplateType?: string | null;
     agreementTemplateId: string | null;
     agreementTemplate: { templateType: string; templateName: string } | null;
     renderedEngagementLetter: string | null;

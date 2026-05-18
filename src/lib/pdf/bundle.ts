@@ -1,12 +1,14 @@
 import { ApprovalStatus, EmailOtpLogStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hashApprovalToken } from "@/lib/token-hash";
+import { resolveFinancialYear, resolveTaxRegime, type EngagementForEmail } from "@/lib/consent-email-payload";
 import {
-  resolveFinancialYear,
-  resolveServiceName,
-  resolveTaxRegime,
-  type EngagementForEmail,
-} from "@/lib/consent-email-payload";
+  engagementMetaFrom,
+  getEngagementLetterDocumentTitle,
+  getEngagementPeriodLabel,
+  getEngagementShortLabel,
+  resolveEngagementKindFromMeta,
+} from "@/lib/engagement-meta";
 import { maskEmail } from "@/lib/otp/mask-email";
 import type { Prisma } from "@prisma/client";
 
@@ -66,8 +68,11 @@ export type PdfEngagementBundle = {
     pan: string | null;
   };
   serviceName: string;
+  documentTitle: string;
+  periodLabel: string;
   financialYear: string;
   taxRegime: string;
+  isGst: boolean;
   maskedEmail: string;
   approvalIpAddress: string | null;
   approvalUserAgent: string | null;
@@ -104,6 +109,17 @@ function buildBundle(
   const clientEmail = engagement.consentEmail ?? engagement.client.email;
   const verifiedOtp = engagement.emailOtpLogs[0] ?? null;
   const forEmail = engagement as unknown as EngagementForEmail;
+  const meta = engagementMetaFrom({
+    engagementKind: engagement.engagementKind,
+    storedTemplateType: engagement.storedTemplateType,
+    agreementTemplateType: engagement.agreementTemplate?.templateType,
+    assessmentYear: engagement.assessmentYear,
+    financialYear: engagement.financialYear,
+    fyEndYear: engagement.fyEndYear,
+    engagementStartMonth: engagement.engagementStartMonth,
+    engagementStartYear: engagement.engagementStartYear,
+    placeholderValues: engagement.placeholderValues,
+  });
 
   return {
     engagement: {
@@ -127,9 +143,12 @@ function buildBundle(
       email: engagement.client.email,
       pan: engagement.client.pan,
     },
-    serviceName: cert?.serviceName ?? resolveServiceName(forEmail),
+    serviceName: cert?.serviceName ?? getEngagementShortLabel(meta),
+    documentTitle: getEngagementLetterDocumentTitle(meta),
+    periodLabel: getEngagementPeriodLabel(meta),
     financialYear: cert?.financialYear ?? resolveFinancialYear(forEmail),
     taxRegime: cert?.taxRegime ?? resolveTaxRegime(forEmail),
+    isGst: resolveEngagementKindFromMeta(meta) === "GST",
     maskedEmail: cert?.maskedEmail ?? maskEmail(clientEmail),
     approvalIpAddress: cert?.approvalIpAddress ?? verifiedOtp?.ipAddress ?? null,
     approvalUserAgent: cert?.approvalUserAgent ?? verifiedOtp?.userAgent ?? null,

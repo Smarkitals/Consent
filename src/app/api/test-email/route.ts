@@ -74,7 +74,7 @@ export async function POST(request: Request) {
   const result = await sendConsentEmail({
     to,
     clientName: parsed.data.clientName ?? "Test Client",
-    serviceName: parsed.data.serviceName ?? "Income Tax Return Filing",
+    serviceName: parsed.data.serviceName ?? "GST Compliance & Return Filing",
     financialYear: parsed.data.financialYear ?? "2025-26",
     taxRegime: parsed.data.taxRegime ?? "New Regime",
     consentLink: `${base}/approve/test-token-preview`,
