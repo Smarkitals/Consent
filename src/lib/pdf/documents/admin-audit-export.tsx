@@ -42,20 +42,24 @@ export function AdminAuditExportPdfDocument({
               >
                 <Text style={{ fontSize: 8, color: "#5C5C5C" }}>{formatPdfDateTime(r.createdAt)}</Text>
                 <Text style={{ fontSize: 9, fontFamily: "Helvetica-Bold", marginTop: 3 }}>
-                  {r.actionLabel || r.action}
+                  {r.eventLabel || r.eventType}
                 </Text>
                 <Text style={{ fontSize: 8, marginTop: 3 }}>
-                  Client: {r.clientId || "—"} · Engagement: {r.engagementId || "—"}
+                  Client: {r.clientCode || r.clientId || "—"} · Engagement:{" "}
+                  {r.engagementCode || r.engagementId || "—"}
                 </Text>
-                <Text style={{ fontSize: 8, marginTop: 2 }}>By: {r.performedBy}</Text>
+                <Text style={{ fontSize: 8, marginTop: 2 }}>
+                  By: {r.performedBy}
+                  {r.performedByEmail ? ` (${r.performedByEmail})` : ""}
+                </Text>
                 {r.ipAddress ? (
                   <Text style={{ fontSize: 8, color: "#5C5C5C", marginTop: 2 }}>IP: {r.ipAddress}</Text>
                 ) : null}
                 {r.userAgent ? (
                   <Text style={{ fontSize: 7, color: "#5C5C5C", marginTop: 2 }}>{r.userAgent}</Text>
                 ) : null}
-                {r.details ? (
-                  <Text style={{ fontSize: 8, marginTop: 4, lineHeight: 1.4 }}>{r.details.slice(0, 500)}</Text>
+                {r.metadata ? (
+                  <Text style={{ fontSize: 8, marginTop: 4, lineHeight: 1.4 }}>{r.metadata.slice(0, 500)}</Text>
                 ) : null}
               </View>
             </NonBreakableSection>

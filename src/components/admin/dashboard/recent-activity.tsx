@@ -2,7 +2,7 @@ import Link from "next/link";
 import { fetchDashboardRecentActivity } from "@/lib/dashboard/queries";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-const SYNCING_COPY = "Dashboard data syncing…";
+const SYNCING_COPY = "Could not load activity. The rest of the console is still available.";
 
 export async function DashboardRecentActivity() {
   const result = await fetchDashboardRecentActivity();

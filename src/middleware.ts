@@ -4,10 +4,22 @@ import { devLog } from "@/lib/dev-log";
 
 type CookieRow = { name: string; value: string; options: CookieOptions };
 
+const PUBLIC_ADMIN_PATHS = new Set(["/admin/login", "/admin/unauthorized"]);
+
 function copySupabaseCookies(from: NextResponse, to: NextResponse) {
   from.cookies.getAll().forEach(({ name, value }) => {
     to.cookies.set(name, value);
   });
+}
+
+function withPathnameHeader(request: NextRequest, response: NextResponse, pathname: string) {
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", pathname);
+  const next = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+  copySupabaseCookies(response, next);
+  return next;
 }
 
 export async function middleware(request: NextRequest) {
@@ -24,8 +36,22 @@ export async function middleware(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
+  const path = request.nextUrl.pathname;
+  const isAdminArea = path === "/admin" || path.startsWith("/admin/");
+  const isAdminApi = path.startsWith("/api/admin/");
+
+  if (!isAdminArea && !isAdminApi) {
+    return supabaseResponse;
+  }
+
   if (!supabaseUrl || !anonKey) {
     console.error("[admin-auth:middleware] missing Supabase env — skipping session refresh");
+    if (isAdminArea && !PUBLIC_ADMIN_PATHS.has(path)) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/admin/login";
+      redirectUrl.searchParams.set("reason", "config_error");
+      return NextResponse.redirect(redirectUrl);
+    }
     return supabaseResponse;
   }
 
@@ -50,10 +76,11 @@ export async function middleware(request: NextRequest) {
     error: authError,
   } = await supabase.auth.getUser();
 
-  const path = request.nextUrl.pathname;
   const isAdminLogin = path === "/admin/login";
   const isAdminRoot = path === "/admin";
-  const isProtectedAdmin = path.startsWith("/admin") && !isAdminLogin && !isAdminRoot;
+  const isPublicAdmin = PUBLIC_ADMIN_PATHS.has(path);
+  const isProtectedAdmin = isAdminArea && !isPublicAdmin;
+  const isProtectedApi = isAdminApi;
 
   devLog("[admin-auth:middleware]", {
     path,
@@ -62,7 +89,7 @@ export async function middleware(request: NextRequest) {
     authError: authError?.message ?? null,
   });
 
-  if ((isAdminLogin || isAdminRoot) && user) {
+  if ((isAdminLogin || isAdminRoot) && user && !authError) {
     devLog("[admin-auth:middleware] redirect: session exists on login/root → /admin/dashboard");
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/admin/dashboard";
@@ -72,10 +99,15 @@ export async function middleware(request: NextRequest) {
     return redirectResponse;
   }
 
-  if (isProtectedAdmin && !user) {
-    devLog("[admin-auth:middleware] redirect: no session on protected route → /admin/login");
+  const sessionInvalid = Boolean(authError) || !user;
+
+  if (isProtectedAdmin && sessionInvalid) {
+    devLog("[admin-auth:middleware] redirect: no valid session on protected route → /admin/login");
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/admin/login";
+    if (authError) {
+      redirectUrl.searchParams.set("reason", "session_expired");
+    }
     const next = `${request.nextUrl.pathname}${request.nextUrl.search}`;
     if (next && next !== "/admin/login") {
       redirectUrl.searchParams.set("next", next);
@@ -85,9 +117,17 @@ export async function middleware(request: NextRequest) {
     return redirectResponse;
   }
 
+  if (isProtectedApi && sessionInvalid) {
+    return new NextResponse("Unauthorized", { status: 401 });
+  }
+
+  if (isProtectedAdmin || (isPublicAdmin && path === "/admin/unauthorized")) {
+    return withPathnameHeader(request, supabaseResponse, path);
+  }
+
   return supabaseResponse;
 }
 
 export const config = {
-  matcher: ["/admin", "/admin/:path*", "/login"],
+  matcher: ["/admin", "/admin/:path*", "/api/admin/:path*", "/login"],
 };

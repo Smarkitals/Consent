@@ -11,15 +11,31 @@ import { ensureAllClientsHaveCodes } from "@/lib/client-code";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClientsSearchBar } from "@/components/admin/clients-search-bar";
+import { ListViewToggle } from "@/components/admin/list-view-toggle";
+import {
+  activeClientWhere,
+  archivedClientWhere,
+  parseArchiveView,
+} from "@/lib/record-protection";
+import { requireAuthUser } from "@/lib/auth/guards";
+import { capabilitiesForRole } from "@/lib/auth/capabilities";
 
 export const dynamic = "force-dynamic";
 
-export default async function ClientsPage({ searchParams }: { searchParams: { q?: string } }) {
+export default async function ClientsPage({
+  searchParams,
+}: {
+  searchParams: { q?: string; view?: string };
+}) {
   await ensureAllClientsHaveCodes();
+  const caps = capabilitiesForRole((await requireAuthUser()).role);
 
+  const view = parseArchiveView(searchParams.view);
   const q = searchParams.q?.trim();
-  const where: Prisma.ClientWhereInput | undefined = q
+  const archiveFilter = view === "archived" ? archivedClientWhere() : activeClientWhere();
+  const where: Prisma.ClientWhereInput = q
     ? {
+        ...archiveFilter,
         OR: [
           { name: { contains: q, mode: "insensitive" } },
           { pan: { contains: q.toUpperCase(), mode: "insensitive" } },
@@ -27,7 +43,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: { q?
           { email: { contains: q, mode: "insensitive" } },
         ],
       }
-    : undefined;
+    : archiveFilter;
 
   const clients = await prisma.client.findMany({
     where,
@@ -83,9 +99,16 @@ export default async function ClientsPage({ searchParams }: { searchParams: { q?
             Universal view for all staff — every client and consent workflow company-wide.
           </p>
         </div>
-        <Link href="/admin/clients/new">
-          <Button variant="forest">New client</Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Suspense fallback={null}>
+            <ListViewToggle basePath="/admin/clients" />
+          </Suspense>
+          {view === "active" && caps.clientsCreate ? (
+            <Link href="/admin/clients/new">
+              <Button variant="forest">New client</Button>
+            </Link>
+          ) : null}
+        </div>
       </header>
 
       <Suspense fallback={null}>
@@ -94,9 +117,17 @@ export default async function ClientsPage({ searchParams }: { searchParams: { q?
 
       <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
         <CardHeader>
-          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">All clients</CardTitle>
+          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">
+            {view === "archived" ? "Archived clients" : "Active clients"}
+          </CardTitle>
           <CardDescription className="text-[var(--text-muted)]">
-            {q ? `Results for “${q}”.` : "Latest 200 clients by activity."}
+            {view === "archived"
+              ? q
+                ? `Archived results for “${q}”.`
+                : "Archived clients — audit and signed records retained."
+              : q
+                ? `Results for “${q}”.`
+                : "Latest 200 active clients by activity."}
           </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">

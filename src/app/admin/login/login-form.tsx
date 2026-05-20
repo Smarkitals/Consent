@@ -55,7 +55,11 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
                 email: data.user?.email,
                 redirectTo: safeNext,
               });
-              // Full navigation ensures auth cookies are available to middleware + RSC
+              try {
+                await fetch("/api/admin/auth/record-login", { method: "POST", credentials: "include" });
+              } catch {
+                /* login still succeeds if audit endpoint is unavailable */
+              }
               window.location.assign(safeNext);
             });
           }}

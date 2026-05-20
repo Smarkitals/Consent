@@ -1,31 +1,42 @@
-import { resolveAdminSession, type StaffProfile } from "@/lib/auth/admin-session";
+import type { StaffProfile } from "@/lib/auth/admin-session";
+import { resolveAdminSession } from "@/lib/auth/admin-session";
+import {
+  denyUnless,
+  requireAuthUser,
+  requirePermission,
+  type ActionDenial,
+} from "@/lib/auth/guards";
+import { hasPermission, type Permission } from "@/lib/auth/rbac";
 import { isDev } from "@/lib/dev-log";
 
 export type StaffUser = StaffProfile;
 
-/** @deprecated Use StaffProfile from @/lib/auth/admin-session */
-export type { StaffProfile };
+export { StaffProfile };
+export type { Permission, ActionDenial };
+export { hasPermission, denyUnless, requireAuthUser, requirePermission };
 
 /**
- * Supabase-authenticated user with Prisma staff profile (auto-created when missing).
+ * @deprecated Use requireAuthUser or requirePermission for role-aware checks.
  */
 export async function getStaffUser(): Promise<StaffUser | null> {
   const session = await resolveAdminSession("getStaffUser");
-  if (session.authStatus !== "authenticated") return null;
+  if (session.authStatus !== "authenticated" || !session.profile || session.profile.isFallback) {
+    return null;
+  }
   return session.profile;
 }
 
+/**
+ * Requires an authenticated staff user with mutation-capable roles (ADMIN or STAFF).
+ * VIEWER and unauthenticated callers are rejected.
+ */
 export async function requireStaffUser(): Promise<StaffUser> {
-  const session = await resolveAdminSession("requireStaffUser");
-  if (session.authStatus !== "authenticated" || !session.profile) {
-    throw new Error("Unauthorized");
+  const user = await requireAuthUser();
+  if (user.role === "VIEWER") {
+    if (isDev) {
+      throw new Error("Forbidden: VIEWER role cannot perform staff mutations.");
+    }
+    throw new Error("You do not have permission to perform this action.");
   }
-  if (session.profile.isFallback) {
-    throw new Error(
-      isDev
-        ? "Staff profile unavailable. Check database connection and try again."
-        : "This action is temporarily unavailable. Please try again in a moment."
-    );
-  }
-  return session.profile;
+  return user;
 }

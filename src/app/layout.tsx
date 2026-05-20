@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans, Source_Serif_4 } from "next/font/google";
 import { Providers } from "@/components/providers";
+import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -16,11 +17,10 @@ const sourceSerif = Source_Serif_4({
 });
 
 function metadataBaseUrl(): URL {
-  const raw = process.env.NEXT_PUBLIC_SITE_URL ?? "https://consent.smarkitals.in";
   try {
-    return new URL(raw);
+    return new URL(getSiteUrl());
   } catch {
-    return new URL("https://consent.smarkitals.in");
+    return new URL("http://localhost:3000");
   }
 }
 

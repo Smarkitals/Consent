@@ -12,6 +12,9 @@ import {
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "@/components/sign-out-button";
 import { FirmLogo, FirmLogoNav } from "@/components/branding/firm-logo";
+import { capabilitiesForRole } from "@/lib/auth/capabilities";
+import { canManageUsers, roleLabel } from "@/lib/auth/rbac";
+import { isDev } from "@/lib/dev-log";
 import { checkDbHealth } from "@/lib/db-health";
 import { DbStatusPoll } from "@/components/admin/db-status-poll";
 import { DbStatusIndicatorSkeleton } from "@/components/admin/db-status-indicator";
@@ -40,7 +43,12 @@ export function AdminShell({
   user: { email: string; role: UserRole; name: string | null };
   children: React.ReactNode;
 }) {
-  const items = nav.filter((item) => !item.adminOnly || user.role === "ADMIN");
+  const caps = capabilitiesForRole(user.role);
+  const items = nav.filter((item) => {
+    if (item.adminOnly) return canManageUsers(user.role);
+    if (item.href === "/admin/audit") return caps.auditView;
+    return true;
+  });
   const displayName = user.name?.trim() || user.email;
 
   return (
@@ -75,7 +83,7 @@ export function AdminShell({
           <div className="mt-auto border-t border-[var(--border-soft)] p-4">
             <div className="rounded-lg border border-[var(--border-soft)] bg-white/70 p-3 text-xs text-[var(--text-muted)]">
               <div className="font-medium text-[var(--text-charcoal)]">{user.email}</div>
-              <div className="mt-1">Role: {user.role}</div>
+              <div className="mt-1">Role: {roleLabel(user.role)}</div>
               <div className="mt-3">
                 <SignOutButton className="w-full border-[var(--border-soft)]" />
               </div>
@@ -95,10 +103,12 @@ export function AdminShell({
                 <p className="truncate text-sm font-medium text-[var(--text-charcoal)]">{displayName}</p>
               </div>
               <div className="flex shrink-0 items-center gap-3">
-                <Suspense fallback={<DbStatusIndicatorSkeleton />}>
-                  <DbStatusHeaderBadge />
-                </Suspense>
-                <span className="hidden text-xs text-[var(--text-muted)] sm:inline">{user.role}</span>
+                {isDev ? (
+                  <Suspense fallback={<DbStatusIndicatorSkeleton />}>
+                    <DbStatusHeaderBadge />
+                  </Suspense>
+                ) : null}
+                <span className="hidden text-xs text-[var(--text-muted)] sm:inline">{roleLabel(user.role)}</span>
                 <SignOutButton className="border-[var(--border-soft)]" />
               </div>
             </div>

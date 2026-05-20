@@ -1,6 +1,6 @@
 import { Text, View, StyleSheet, Image } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
-import { FIRM, PDF_COLORS } from "@/lib/pdf/constants";
+import { FIRM, PDF_COLORS, PDF_FOOTER_ISSUANCE } from "@/lib/pdf/constants";
 import {
   PDF_PAGE_PADDING,
   PDF_QA_DEBUG,
@@ -167,9 +167,9 @@ export function PdfBrandedLetterhead({ documentSubtitle }: { documentSubtitle?: 
 export function PdfFooter({ generatedAt }: { generatedAt: Date }) {
   return (
     <Text style={baseStyles.footer} fixed>
-      Digitally issued by {FIRM.name}
+      {PDF_FOOTER_ISSUANCE}
       {"\n"}
-      {FIRM.name} · Generated {formatPdfDateTime(generatedAt)} · {FIRM.email}
+      Generated {formatPdfDateTime(generatedAt)} · {FIRM.email}
     </Text>
   );
 }

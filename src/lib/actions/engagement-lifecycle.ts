@@ -5,11 +5,13 @@ import { z } from "zod";
 import { ConsentEmailStatus, ApprovalStatus, Prisma } from "@prisma/client";
 import { EngagementStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
-import { requireStaffUser } from "@/lib/session";
+import { Permission } from "@/lib/auth/rbac";
+import { requirePermission } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
 import { allocateNextEngagementCode } from "@/lib/engagement-code";
 import { formatEngagementReference } from "@/lib/engagement-reference";
+import { canReplaceEngagement, canRevokeEngagement } from "@/lib/engagement-correction";
 
 function requestMeta() {
   const h = headers();
@@ -36,7 +38,7 @@ const revokeSchema = z.object({
  * Invalidates open approval tokens.
  */
 export async function revokeEngagementAction(input: z.infer<typeof revokeSchema>) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsRevoke);
   const parsed = revokeSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: "A clear reason is required (at least 3 characters)." };
 
@@ -50,16 +52,17 @@ export async function revokeEngagementAction(input: z.infer<typeof revokeSchema>
       clientId: true,
       engagementCode: true,
       status: true,
+      approvalLocked: true,
+      approvalStatus: true,
+      approvedAt: true,
       supersededById: true,
+      archivedAt: true,
     },
   });
   if (!existing) return { ok: false as const, error: "Engagement not found." };
-  if (existing.status === EngagementStatus.REVOKED) {
-    return { ok: false as const, error: "This engagement is already revoked." };
-  }
-  if (existing.status === EngagementStatus.SUPERSEDED) {
-    return { ok: false as const, error: "Cannot revoke a superseded engagement." };
-  }
+
+  const gate = canRevokeEngagement(existing);
+  if (!gate.allowed) return { ok: false as const, error: gate.reason! };
 
   const now = new Date();
 
@@ -212,7 +215,7 @@ function buildSuccessorCreateData(
 
 /** Creates a successor engagement from an approved record; marks prior as SUPERSEDED. */
 export async function replaceApprovedEngagementAction(sourceEngagementId: string) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsReplace);
   const { ip, ua } = requestMeta();
 
   const old = await prisma.itrEngagement.findUnique({
@@ -225,15 +228,9 @@ export async function replaceApprovedEngagementAction(sourceEngagementId: string
   });
 
   if (!old) return { ok: false as const, error: "Engagement not found." };
-  if (old.status !== EngagementStatus.APPROVED) {
-    return { ok: false as const, error: "Only approved engagements can be replaced." };
-  }
-  if (old.supersededById) {
-    return { ok: false as const, error: "This engagement has already been superseded." };
-  }
-  if (!old.approvalLocked || old.approvalStatus !== ApprovalStatus.APPROVED) {
-    return { ok: false as const, error: "Engagement is not in a completed approval state." };
-  }
+
+  const gate = canReplaceEngagement(old);
+  if (!gate.allowed) return { ok: false as const, error: gate.reason! };
 
   const now = new Date();
   const nextVersion = old.versionNumber + 1;

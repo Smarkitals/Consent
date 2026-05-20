@@ -17,18 +17,24 @@ import {
 import { finalizeEngagementAgreementOnAcceptance } from "@/lib/engagement-agreement";
 import { generateSixDigitOtp } from "@/lib/otp/generate";
 import { hashOtp, verifyOtpHash } from "@/lib/otp/hash";
-import {
-  OTP_EXPIRY_MINUTES,
-  OTP_MAX_ATTEMPTS,
-  OTP_RESEND_COOLDOWN_SECONDS,
-} from "@/lib/otp/constants";
+import { OTP_EXPIRY_MINUTES, OTP_MAX_ATTEMPTS } from "@/lib/otp/constants";
 import { deliverOtp } from "@/lib/otp/delivery";
 import { maskEmail } from "@/lib/otp/mask-email";
+import { otpFailure, otpServiceFailure } from "@/lib/otp/errors";
+import { assertOtpSendRateLimits, assertOtpVerifyRateLimit } from "@/lib/otp/rate-limit";
+import {
+  cooldownRemainingSeconds,
+  countPriorOtpSends,
+  expireOpenOtpLogs,
+  findActiveOtpLog,
+  hasInflightOtpSend,
+} from "@/lib/otp/log";
 import {
   resolveFinancialYear,
   resolveServiceName,
   resolveTaxRegime,
 } from "@/lib/consent-email-payload";
+import { AuditEventType } from "@/lib/audit-events";
 
 async function uniqueVerificationCode(): Promise<string> {
   for (let i = 0; i < 8; i++) {
@@ -81,54 +87,63 @@ async function findValidToken(rawToken: string) {
   return token;
 }
 
-async function expireOpenOtpLogs(engagementId: string) {
-  await prisma.emailOtpLog.updateMany({
-    where: {
+async function auditOtp(
+  eventType: string,
+  engagementId: string,
+  clientId: string,
+  details: Record<string, unknown>,
+  ctx: { ipAddress: string | null; userAgent: string | null },
+  emailOtpLogId?: string
+) {
+  await writeAuditLog(
+    {
+      eventType,
+      entityType: "ItrEngagement",
+      entityId: engagementId,
+      clientId,
       engagementId,
-      status: EmailOtpLogStatus.SENT,
-      expiresAt: { gt: new Date() },
+      metadata: { ...details, ...(emailOtpLogId ? { emailOtpLogId } : {}) },
     },
-    data: { status: EmailOtpLogStatus.EXPIRED },
-  });
+    { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
+  );
 }
 
-function cooldownRemainingSeconds(sentAt: Date | null): number {
-  if (!sentAt) return 0;
-  const elapsed = (Date.now() - sentAt.getTime()) / 1000;
-  const remaining = OTP_RESEND_COOLDOWN_SECONDS - elapsed;
-  return remaining > 0 ? Math.ceil(remaining) : 0;
-}
-
-/** Send a 6-digit verification code to the client's email (Phase 1). */
+/** Send a 6-digit verification code to the client's email (ITR and GST). */
 export async function requestClientOtpAction(rawToken: string) {
   const ctx = ctxFromHeaders();
   const token = await findValidToken(rawToken);
-  if (!token) return { ok: false as const, error: "Invalid or expired approval link." };
+  if (!token) return otpFailure("OTP_LINK_INVALID");
   if (token.engagement.approvalLocked) {
-    return { ok: false as const, error: "This engagement is already approved." };
+    return otpFailure("OTP_ALREADY_APPROVED");
   }
 
   const recipient = resolveConsentRecipient(token.engagement);
   if ("error" in recipient) {
-    return { ok: false as const, error: recipient.error };
+    return otpServiceFailure(recipient.error);
   }
 
-  const latestSent = await prisma.emailOtpLog.findFirst({
-    where: {
-      engagementId: token.engagementId,
-      status: EmailOtpLogStatus.SENT,
-    },
-    orderBy: { sentAt: "desc" },
-  });
+  if (await hasInflightOtpSend(token.engagementId)) {
+    return otpFailure("OTP_IN_FLIGHT");
+  }
 
+  const latestSent = await findActiveOtpLog(token.engagementId);
   const cooldown = cooldownRemainingSeconds(latestSent?.sentAt ?? null);
   if (cooldown > 0) {
-    return {
-      ok: false as const,
+    return otpFailure("OTP_COOLDOWN", {
       error: `Please wait ${cooldown} seconds before requesting another code.`,
       retryAfterSeconds: cooldown,
-    };
+    });
   }
+
+  const rate = await assertOtpSendRateLimits({
+    engagementId: token.engagementId,
+    clientEmail: recipient.email,
+    ipAddress: ctx.ipAddress,
+  });
+  if (!rate.ok) return rate;
+
+  const priorSends = await countPriorOtpSends(token.engagementId);
+  const isResend = priorSends > 0;
 
   const plainOtp = generateSixDigitOtp();
   const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
@@ -150,13 +165,18 @@ export async function requestClientOtpAction(rawToken: string) {
     },
   });
 
-  const sendResult = await deliverOtp("email", {
-    engagementId: token.engagementId,
-    recipient: recipient.email,
-    clientName: token.engagement.client.name,
-    code: plainOtp,
-    expiresAt,
-  });
+  let sendResult: Awaited<ReturnType<typeof deliverOtp>>;
+  try {
+    sendResult = await deliverOtp("email", {
+      engagementId: token.engagementId,
+      recipient: recipient.email,
+      clientName: token.engagement.client.name,
+      code: plainOtp,
+      expiresAt,
+    });
+  } catch {
+    sendResult = { ok: false, error: "OTP delivery failed unexpectedly." };
+  }
 
   if (!sendResult.ok) {
     await prisma.emailOtpLog.update({
@@ -173,7 +193,7 @@ export async function requestClientOtpAction(rawToken: string) {
       { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
     );
     revalidatePath(`/approve/${rawToken}`);
-    return { ok: false as const, error: sendResult.error };
+    return otpServiceFailure(sendResult.error);
   }
 
   await prisma.emailOtpLog.update({
@@ -184,19 +204,25 @@ export async function requestClientOtpAction(rawToken: string) {
     },
   });
 
-  await writeAuditLog(
+  const sendAction = sendResult.testMode
+    ? "CLIENT_EMAIL_OTP_TEST_MODE"
+    : isResend
+      ? AuditEventType.CLIENT_EMAIL_OTP_RESENT
+      : AuditEventType.CLIENT_EMAIL_OTP_SENT;
+
+  await auditOtp(
+    sendAction,
+    token.engagementId,
+    token.engagement.clientId,
     {
-      entityType: "ItrEngagement",
-      entityId: token.engagementId,
-      action: sendResult.testMode ? "CLIENT_EMAIL_OTP_TEST_MODE" : "CLIENT_EMAIL_OTP_SENT",
-      details: {
-        emailOtpLogId: log.id,
-        clientEmail: recipient.email,
-        documentVersion: token.engagement.documentVersion,
-        testMode: sendResult.testMode,
-      },
+      clientEmail: recipient.email,
+      documentVersion: token.engagement.documentVersion,
+      testMode: sendResult.testMode ?? false,
+      resend: isResend,
+      engagementKind: token.engagement.engagementKind,
     },
-    { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
+    ctx,
+    log.id
   );
 
   revalidatePath(`/approve/${rawToken}`);
@@ -209,6 +235,7 @@ export async function requestClientOtpAction(rawToken: string) {
       maskedEmail: masked,
       testMode: true as const,
       warning: sendResult.reason,
+      resent: isResend,
     };
   }
 
@@ -217,32 +244,34 @@ export async function requestClientOtpAction(rawToken: string) {
     message: `Verification code sent to ${masked}. It expires in ${OTP_EXPIRY_MINUTES} minutes.`,
     maskedEmail: masked,
     testMode: false as const,
+    resent: isResend,
   };
 }
 
 export async function verifyClientOtpAction(rawToken: string, otp: string) {
   const ctx = ctxFromHeaders();
   const token = await findValidToken(rawToken);
-  if (!token) return { ok: false as const, error: "Invalid or expired approval link." };
+  if (!token) return otpFailure("OTP_LINK_INVALID");
   if (token.engagement.approvalLocked) {
-    return { ok: false as const, error: "This engagement is already approved." };
+    return otpFailure("OTP_ALREADY_APPROVED");
   }
+
+  const verifyRate = await assertOtpVerifyRateLimit(ctx.ipAddress);
+  if (!verifyRate.ok) return verifyRate;
 
   const normalizedOtp = otp.replace(/\D/g, "").trim();
   if (normalizedOtp.length !== 6) {
-    return { ok: false as const, error: "Enter the 6-digit verification code from your email." };
+    return otpFailure("OTP_INVALID_FORMAT");
   }
 
-  const latest = await prisma.emailOtpLog.findFirst({
-    where: {
-      engagementId: token.engagementId,
-      status: EmailOtpLogStatus.SENT,
-    },
-    orderBy: { sentAt: "desc" },
-  });
+  const latest = await findActiveOtpLog(token.engagementId);
 
   if (!latest) {
-    return { ok: false as const, error: "Request a verification code first." };
+    return otpFailure("OTP_NOT_SENT");
+  }
+
+  if (latest.status === EmailOtpLogStatus.FAILED) {
+    return otpFailure("OTP_MAX_ATTEMPTS");
   }
 
   const now = new Date();
@@ -252,7 +281,15 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
       where: { id: latest.id },
       data: { status: EmailOtpLogStatus.EXPIRED },
     });
-    return { ok: false as const, error: "This code has expired. Request a new verification code." };
+    await auditOtp(
+      AuditEventType.CLIENT_EMAIL_OTP_FAILED,
+      token.engagementId,
+      token.engagement.clientId,
+      { reason: "expired", emailOtpLogId: latest.id },
+      ctx,
+      latest.id
+    );
+    return otpFailure("OTP_EXPIRED");
   }
 
   if (latest.attemptCount >= OTP_MAX_ATTEMPTS) {
@@ -260,10 +297,15 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
       where: { id: latest.id },
       data: { status: EmailOtpLogStatus.FAILED },
     });
-    return {
-      ok: false as const,
-      error: "Maximum verification attempts exceeded. Request a new code.",
-    };
+    await auditOtp(
+      AuditEventType.CLIENT_EMAIL_OTP_MAX_ATTEMPTS,
+      token.engagementId,
+      token.engagement.clientId,
+      { emailOtpLogId: latest.id, attemptCount: latest.attemptCount },
+      ctx,
+      latest.id
+    );
+    return otpFailure("OTP_MAX_ATTEMPTS");
   }
 
   const nextAttempts = latest.attemptCount + 1;
@@ -277,22 +319,21 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
         status: exhausted ? EmailOtpLogStatus.FAILED : EmailOtpLogStatus.SENT,
       },
     });
-    await writeAuditLog(
-      {
-        entityType: "ItrEngagement",
-        entityId: token.engagementId,
-        action: "CLIENT_EMAIL_OTP_FAILED",
-        details: { emailOtpLogId: latest.id, attemptCount: nextAttempts },
-      },
-      { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
+    await auditOtp(
+      exhausted ? AuditEventType.CLIENT_EMAIL_OTP_MAX_ATTEMPTS : AuditEventType.CLIENT_EMAIL_OTP_FAILED,
+      token.engagementId,
+      token.engagement.clientId,
+      { emailOtpLogId: latest.id, attemptCount: nextAttempts, exhausted },
+      ctx,
+      latest.id
     );
+    if (exhausted) {
+      return otpFailure("OTP_MAX_ATTEMPTS");
+    }
     const remaining = OTP_MAX_ATTEMPTS - nextAttempts;
-    return {
-      ok: false as const,
-      error: exhausted
-        ? "Maximum verification attempts exceeded. Request a new code."
-        : `Invalid verification code. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`,
-    };
+    return otpFailure("OTP_INVALID", {
+      error: `Invalid verification code. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`,
+    });
   }
 
   const verificationCode = await uniqueVerificationCode();
@@ -381,10 +422,12 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
   for (const d of getDeclarationsForKind(declarationKind)) {
     await writeAuditLog(
       {
+        eventType: AuditEventType.CLIENT_DECLARATION_ACCEPTED,
         entityType: "ItrEngagement",
         entityId: token.engagementId,
-        action: "CLIENT_DECLARATION_ACCEPTED",
-        details: { declarationKey: d.key, declarationSet: declarationKind },
+        clientId: eng.clientId,
+        engagementId: token.engagementId,
+        metadata: { declarationKey: d.key, declarationSet: declarationKind },
       },
       { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
     );
@@ -392,20 +435,31 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
 
   await finalizeEngagementAgreementOnAcceptance(token.engagementId, approvedAt, ctx.ipAddress);
 
-  await writeAuditLog(
+  await auditOtp(
+    AuditEventType.CLIENT_EMAIL_OTP_VERIFIED,
+    token.engagementId,
+    eng.clientId,
     {
-      entityType: "ItrEngagement",
-      entityId: token.engagementId,
-      action: "CLIENT_APPROVAL_COMPLETED",
-      details: {
-        emailOtpLogId: latest.id,
-        otpChannel: "email",
-        documentVersion: token.engagement.documentVersion,
-        publicVerificationCode: verificationCode,
-        templateVersion: token.engagement.templateVersion,
-      },
+      documentVersion: token.engagement.documentVersion,
+      templateVersion: token.engagement.templateVersion,
+      engagementKind: eng.engagementKind,
     },
-    { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
+    ctx,
+    latest.id
+  );
+
+  await auditOtp(
+    AuditEventType.ENGAGEMENT_APPROVED,
+    token.engagementId,
+    eng.clientId,
+    {
+      otpChannel: "email",
+      documentVersion: token.engagement.documentVersion,
+      publicVerificationCode: verificationCode,
+      templateVersion: token.engagement.templateVersion,
+    },
+    ctx,
+    latest.id
   );
 
   revalidatePath(`/approve/${rawToken}`);

@@ -33,6 +33,13 @@ import {
 import { engagementStaffContentLocked, getEngagementChainRowsForDisplay } from "@/lib/engagement-lineage";
 import { ReplaceEngagementButton } from "./replace-engagement-button";
 import { RevokeEngagementControl } from "./revoke-engagement-control";
+import { ArchivedBanner } from "@/components/admin/archived-banner";
+import { ArchiveEngagementButton } from "@/components/admin/archive-engagement-button";
+import { canArchiveEngagement, isRecordArchived } from "@/lib/record-protection";
+import { canReplaceEngagement, canRevokeEngagement } from "@/lib/engagement-correction";
+import { labelAuditAction } from "@/lib/pdf/audit-labels";
+import { requireAuthUser } from "@/lib/auth/guards";
+import { capabilitiesForRole } from "@/lib/auth/capabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +79,21 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
   const raw = activeToken ? decryptInviteToken(activeToken.inviteCipherText) : null;
   const initialCopyUrl = raw ? `${getSiteUrl()}/approve/${raw}` : null;
 
-  const locked = engagementStaffContentLocked(engagement);
+  const archived = isRecordArchived(engagement);
+  const archiveGate = canArchiveEngagement(engagement);
+  const replaceGate = canReplaceEngagement(engagement);
+  const revokeGate = canRevokeEngagement(engagement);
+  const locked = engagementStaffContentLocked(engagement) || archived;
+  const caps = capabilitiesForRole((await requireAuthUser()).role);
+  const staffLocked = locked || !caps.engagementsUpdate;
+  const sendLocked = locked || !caps.engagementsSend;
+
+  const priorEngagement = engagement.supersedesId
+    ? await prisma.itrEngagement.findUnique({
+        where: { id: engagement.supersedesId },
+        select: { id: true, engagementCode: true },
+      })
+    : null;
   const fs = engagement.filingSummary;
   const consentReady = isConsentPublishReady({
     renderedEngagementLetter: engagement.renderedEngagementLetter,
@@ -204,13 +225,50 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
             ) : null}
           </div>
         </div>
-        <EngagementDownloadButtons engagementId={engagement.id} approved={downloadsAvailable} />
+        <div className="flex flex-wrap items-center gap-2">
+          {caps.documentsDownload ? (
+            <EngagementDownloadButtons engagementId={engagement.id} approved={downloadsAvailable} />
+          ) : null}
+          {caps.engagementsArchive ? (
+            <ArchiveEngagementButton
+              engagementId={engagement.id}
+              engagementCode={engagement.engagementCode}
+              canArchive={archiveGate.allowed}
+              blockReason={archiveGate.reason}
+            />
+          ) : null}
+        </div>
       </div>
+
+      {archived && engagement.archivedAt ? (
+        <ArchivedBanner
+          entityLabel="engagement"
+          archivedAt={engagement.archivedAt}
+          archiveReason={engagement.archiveReason}
+        />
+      ) : null}
+
+      {priorEngagement && engagement.status === EngagementStatus.DRAFT ? (
+        <div className="rounded-xl border border-[var(--accent-forest)]/25 bg-[var(--accent-forest)]/5 px-5 py-4 text-sm text-[var(--text-charcoal)]">
+          <p className="font-medium">Replacement draft</p>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
+            Replaces approved engagement{" "}
+            <Link
+              href={`/admin/engagements/${priorEngagement.id}`}
+              className="font-mono font-medium text-[var(--accent-forest)] underline-offset-2 hover:underline"
+            >
+              {priorEngagement.engagementCode}
+            </Link>
+            {" "}
+            (lineage v{engagement.versionNumber}). Edit this draft, then publish a new consent link.
+          </p>
+        </div>
+      ) : null}
 
       {engagement.status === EngagementStatus.SUPERSEDED && successorForBanner ? (
         <div className="rounded-xl border border-amber-200/90 bg-amber-50/50 px-5 py-4 text-sm text-[var(--text-charcoal)]">
           <p className="font-medium">
-            This engagement has been superseded by{" "}
+            This engagement has been superseded by replacement engagement{" "}
             <Link
               href={`/admin/engagements/${successorForBanner.id}`}
               className="font-mono text-[var(--accent-forest)] underline-offset-2 hover:underline"
@@ -235,6 +293,35 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
             <p className="mt-2 text-xs leading-relaxed text-red-900/90">Reason: {engagement.revokedReason}</p>
           ) : null}
         </div>
+      ) : null}
+
+      {!archived && (caps.engagementsReplace || caps.engagementsRevoke) ? (
+        <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
+          <CardHeader>
+            <CardTitle className="font-serif text-lg text-[var(--text-charcoal)]">Correction workflow</CardTitle>
+            <CardDescription className="text-[var(--text-muted)]">
+              Approved engagements are immutable. Replace to issue a corrected draft, or revoke in-flight consent
+              before approval.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-8 lg:grid-cols-2">
+            {caps.engagementsReplace ? (
+              <ReplaceEngagementButton
+                engagementId={engagement.id}
+                engagementCode={engagement.engagementCode}
+                disabled={!replaceGate.allowed}
+                disabledReason={replaceGate.reason}
+              />
+            ) : null}
+            {caps.engagementsRevoke ? (
+              <RevokeEngagementControl
+                engagementId={engagement.id}
+                disabled={!revokeGate.allowed}
+                disabledReason={revokeGate.reason}
+              />
+            ) : null}
+          </CardContent>
+        </Card>
       ) : null}
 
       <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
@@ -491,7 +578,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
             client={engagement.client}
             initialValues={placeholderValues}
             allowedKeys={placeholderKeysForKind(declKind)}
-            locked={locked}
+            locked={staffLocked}
           />
         </div>
       ) : (
@@ -507,7 +594,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
             <CardDescription>Presented to the client after the engagement letter.</CardDescription>
           </CardHeader>
           <CardContent>
-            <FilingSummaryForm engagementId={engagement.id} locked={locked} initial={initial} />
+            <FilingSummaryForm engagementId={engagement.id} locked={staffLocked} initial={initial} />
           </CardContent>
         </Card>
       ) : null}
@@ -522,7 +609,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
         <CardContent>
           <EngagementConsentPanel
             engagementId={engagement.id}
-            locked={locked}
+            locked={sendLocked}
             hasRenderedLetter={Boolean(engagement.renderedEngagementLetter?.trim())}
             consentEmail={displayEmail}
             consentEmailStatus={engagement.consentEmailStatus}
@@ -545,7 +632,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
         <CardContent className="space-y-4">
           <ApprovalLinkPanel
             engagementId={engagement.id}
-            locked={locked}
+            locked={sendLocked}
             requiresFilingSummary={consentReady.requiresFilingSummary}
             readyToPublish={consentReady.ready}
             status={engagement.status}
@@ -586,22 +673,6 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
               </li>
             ))}
           </ul>
-          <div className="h-px w-full bg-[var(--border-soft)]" />
-          <div className="grid gap-8 lg:grid-cols-2">
-            <ReplaceEngagementButton
-              engagementId={engagement.id}
-              disabled={
-                engagement.status !== EngagementStatus.APPROVED || Boolean(engagement.supersededById)
-              }
-            />
-            <RevokeEngagementControl
-              engagementId={engagement.id}
-              disabled={
-                engagement.status === EngagementStatus.REVOKED ||
-                engagement.status === EngagementStatus.SUPERSEDED
-              }
-            />
-          </div>
         </CardContent>
       </Card>
 
@@ -616,7 +687,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
           <ul className="space-y-3 text-sm">
             {auditLogs.map((log) => (
               <li key={log.id} className="border-b border-[var(--border-soft)]/70 pb-3 last:border-0">
-                <p className="font-medium text-[var(--text-charcoal)]">{log.action}</p>
+                <p className="font-medium text-[var(--text-charcoal)]">{labelAuditAction(log.action)}</p>
                 <p className="text-xs text-[var(--text-muted)]">
                   {log.createdAt.toLocaleString()}
                   {log.user?.email ? ` · ${log.user.email}` : null}

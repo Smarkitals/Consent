@@ -1,15 +1,24 @@
+// -----------------------------------------------------------------------------
+// PRODUCTION: Do not reset the database. Do not use `db push` on production.
+// Apply schema changes only via committed migrations + `npm run db:migrate:deploy`.
+// Local development may use `npm run db:push:dev` against a disposable database.
+// See prisma/README.md
+// -----------------------------------------------------------------------------
+
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum UserRole {
   ADMIN
   STAFF
+  VIEWER
 }
 
 enum EngagementStatus {
@@ -93,10 +102,12 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  auditLogs          AuditLog[]
-  engagementsCreated ItrEngagement[] @relation("EngagementCreatedBy")
-  consentEmailsSent  ItrEngagement[] @relation("ConsentEmailSentBy")
+  auditLogs            AuditLog[]
+  engagementsCreated   ItrEngagement[] @relation("EngagementCreatedBy")
+  consentEmailsSent    ItrEngagement[] @relation("ConsentEmailSentBy")
   engagementsRevoked ItrEngagement[] @relation("EngagementRevokedBy")
+  clientsArchived      Client[]        @relation("ClientArchivedBy")
+  engagementsArchived  ItrEngagement[] @relation("EngagementArchivedBy")
 }
 
 model Client {
@@ -110,12 +121,22 @@ model Client {
   address    String?  @db.Text
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+  /// Soft-hide from active lists; records and audit history are retained.
+  archivedAt       DateTime?
+  archivedByUserId String?
+  archivedByUser   User?     @relation("ClientArchivedBy", fields: [archivedByUserId], references: [id], onDelete: SetNull)
+  archiveReason    String?   @db.Text
+  /// Reserved — hard delete is disabled in application code.
+  deletedAt        DateTime?
 
   engagements            ItrEngagement[]
   declarationAcceptances MandatoryDeclarationAcceptance[]
 
   @@index([email])
   @@index([clientCode])
+  @@index([pan])
+  @@index([phone])
+  @@index([archivedAt])
 }
 
 model ItrEngagement {
@@ -202,6 +223,11 @@ model ItrEngagement {
   createdBy                 User?              @relation("EngagementCreatedBy", fields: [createdById], references: [id])
   createdAt                 DateTime           @default(now())
   updatedAt                 DateTime           @updatedAt
+  archivedAt                DateTime?
+  archivedByUserId          String?
+  archivedByUser            User?              @relation("EngagementArchivedBy", fields: [archivedByUserId], references: [id], onDelete: SetNull)
+  archiveReason             String?            @db.Text
+  deletedAt                 DateTime?
 
   filingSummary          ItrFilingSummary?
   approvalTokens         ApprovalToken[]
@@ -210,7 +236,12 @@ model ItrEngagement {
 
   @@index([clientId])
   @@index([status])
+  @@index([engagementKind])
+  @@index([storedTemplateType])
+  @@index([archivedAt, status])
+  @@index([archivedAt, updatedAt(sort: Desc)])
   @@index([supersedesId])
+  @@index([archivedAt])
 }
 
 /// Phase 1: email OTP verification (extensible — SMS can use a parallel model later).
@@ -233,6 +264,7 @@ model EmailOtpLog {
 
   @@index([engagementId])
   @@index([engagementId, status])
+  @@index([status])
   @@index([clientEmail])
 }
 
@@ -270,6 +302,7 @@ model ApprovalToken {
   otpLogs OtpLog[]
 
   @@index([engagementId])
+  @@index([engagementId, expiresAt])
 }
 
 model OtpLog {
@@ -291,18 +324,35 @@ model OtpLog {
 
 model AuditLog {
   id         String   @id @default(cuid())
+  /// Canonical event code (append-only audit stream).
+  eventType  String
+  /// Legacy entity routing — kept for backward compatibility.
   entityType String
   entityId   String
+  /// @deprecated Use eventType — mirrored on write.
   action     String
-  details    Json?
+  clientId     String?
+  engagementId String?
+  /// Staff actor (performedByUserId).
   userId     String?
   user       User?    @relation(fields: [userId], references: [id])
+  performedByEmail String?
+  /// Structured event payload.
+  metadata   Json?
+  /// @deprecated Use metadata — mirrored on write.
+  details    Json?
   ipAddress  String?
   userAgent  String?
   createdAt  DateTime @default(now())
 
   @@index([entityType, entityId])
-  @@index([createdAt])
+  @@index([eventType])
+  @@index([clientId])
+  @@index([engagementId])
+  @@index([clientId, createdAt(sort: Desc)])
+  @@index([engagementId, createdAt(sort: Desc)])
+  @@index([userId])
+  @@index([createdAt(sort: Desc)])
 }
 
 model MandatoryDeclarationAcceptance {

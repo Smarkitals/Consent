@@ -4,7 +4,7 @@ import { UserRole as UserRoleEnum } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { resolveEmployeeIdentity } from "@/lib/employee-identity";
-import { devError, devLog } from "@/lib/dev-log";
+import { devError, devLog, isDev } from "@/lib/dev-log";
 
 export type StaffProfile = Pick<User, "id" | "email" | "name" | "fullName" | "designation" | "role"> & {
   authUserId: string | null;
@@ -213,13 +213,22 @@ export async function resolveAdminSession(logLabel = "resolve"): Promise<AdminSe
     logAdminAuth(logLabel, {
       profileFetchStatus: "error",
       profileError: message,
-      redirectReason: "using fallback profile for UI",
+      productionPolicy: isDev ? "fallback profile for dev UI" : "no profile — access denied",
     });
+    if (isDev) {
+      return {
+        authStatus: "authenticated",
+        profileStatus: "error",
+        supabaseUser: user,
+        profile: fallbackProfile(user),
+        profileError: message,
+      };
+    }
     return {
       authStatus: "authenticated",
       profileStatus: "error",
       supabaseUser: user,
-      profile: fallbackProfile(user),
+      profile: null,
       profileError: message,
     };
   }

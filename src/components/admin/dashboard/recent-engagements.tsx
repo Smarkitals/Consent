@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { ConsentEmailStatusBadge } from "@/components/admin/consent-email-status-badge";
 
-const SYNCING_COPY = "Dashboard data syncing…";
+const SYNCING_COPY = "Could not load engagements. The rest of the console is still available.";
 
 export async function DashboardRecentEngagements() {
   const result = await fetchDashboardRecentEngagements();

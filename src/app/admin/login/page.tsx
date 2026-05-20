@@ -10,7 +10,19 @@ export const metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminLoginPage({ searchParams }: { searchParams: { next?: string } }) {
+const REASON_MESSAGES: Record<string, string> = {
+  session_expired: "Your session has expired. Sign in again to continue.",
+  profile_unavailable:
+    "Your account is signed in but no staff profile is linked. Contact an administrator to provision your access.",
+  unauthenticated: "Sign in to access the admin console.",
+  config_error: "Authentication is not configured. Contact your administrator.",
+};
+
+export default async function AdminLoginPage({
+  searchParams,
+}: {
+  searchParams: { next?: string; reason?: string };
+}) {
   const supabaseUser = await getSupabaseAuthUser();
 
   if (supabaseUser) {
@@ -24,6 +36,11 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: {
     redirect(next);
   }
 
+  const notice =
+    searchParams.reason && REASON_MESSAGES[searchParams.reason]
+      ? REASON_MESSAGES[searchParams.reason]
+      : null;
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--surface-ivory)] px-4 py-14">
       <div className="mb-10 max-w-md text-center">
@@ -35,10 +52,17 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: {
           Consent console
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
-          Authorized staff only. Sign in with your Supabase credentials. Your profile is created automatically on first
-          sign-in.
+          Authorized staff only. Sign in with your Supabase credentials.
         </p>
       </div>
+      {notice ? (
+        <p
+          className="mb-6 max-w-md rounded-lg border border-amber-200/80 bg-amber-50 px-4 py-3 text-center text-sm text-amber-950"
+          role="status"
+        >
+          {notice}
+        </p>
+      ) : null}
       <LoginForm nextPath={searchParams.next} />
     </div>
   );

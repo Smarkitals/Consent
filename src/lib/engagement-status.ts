@@ -49,7 +49,10 @@ export function getEngagementStatusLabel(status: string): string {
 
 /** Prisma filter: count/list engagements awaiting client consent. */
 export function pendingConsentStatusWhere(): Prisma.ItrEngagementWhereInput {
-  return { status: { in: [...PENDING_CONSENT_STATUSES] } };
+  return {
+    archivedAt: null,
+    status: { in: [...PENDING_CONSENT_STATUSES] },
+  };
 }
 
 export function isTerminalEngagementStatus(status: string): boolean {

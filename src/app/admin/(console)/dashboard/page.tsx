@@ -6,7 +6,6 @@ import { DashboardRecentEngagements } from "@/components/admin/dashboard/recent-
 import { DashboardRecentActivity } from "@/components/admin/dashboard/recent-activity";
 import { DashboardSyncNotice } from "@/components/admin/dashboard/sync-notice";
 import {
-  StatCardSkeleton,
   RecentEngagementsSkeleton,
   RecentActivitySkeleton,
 } from "@/components/admin/dashboard/dashboard-skeletons";
@@ -25,26 +24,16 @@ export default async function DashboardPage() {
         <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
           Welcome back, {greeting}. At-a-glance consent activity and recent audit events.
         </p>
-        <AdminNotice kind="profile" visible={Boolean(session.profile?.isFallback)} />
+        <AdminNotice
+          kind="profile"
+          visible={Boolean(session.profile?.isFallback) && process.env.NODE_ENV === "development"}
+        />
         <Suspense fallback={null}>
           <DashboardSyncNotice />
         </Suspense>
       </header>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Suspense
-          fallback={
-            <>
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-            </>
-          }
-        >
-          <DashboardStatsGrid />
-        </Suspense>
-      </div>
+      <DashboardStatsGrid />
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Suspense fallback={<RecentEngagementsSkeleton />}>

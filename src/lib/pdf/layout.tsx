@@ -25,7 +25,8 @@ export const PDF_CONTENT_HEIGHT_PT =
 /** Estimated minimum heights (pt) for protected sections. */
 export const SECTION_MIN_HEIGHTS = {
   firmSignature: 100,
-  clientAcceptance: 220,
+  clientAcceptance: 280,
+  verificationBlock: 200,
   otpTable: 170,
   acknowledgement: 400,
   metadataBlock: 130,

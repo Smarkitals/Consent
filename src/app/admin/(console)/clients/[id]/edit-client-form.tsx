@@ -18,7 +18,7 @@ type Client = {
   address: string | null;
 };
 
-export function EditClientForm({ client }: { client: Client }) {
+export function EditClientForm({ client, readOnly = false }: { client: Client; readOnly?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -28,13 +28,15 @@ export function EditClientForm({ client }: { client: Client }) {
       <CardHeader>
         <CardTitle className="font-serif text-lg text-[var(--text-charcoal)]">Edit client profile</CardTitle>
         <CardDescription className="text-[var(--text-muted)]">
-          Client ID is system-assigned and cannot be changed.
+          {readOnly
+            ? "Archived clients are read-only. Master details are preserved for audit."
+            : "Client ID is system-assigned and cannot be changed."}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form
           className="space-y-4"
-          onSubmit={(e) => {
+          onSubmit={readOnly ? (e) => e.preventDefault() : (e) => {
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
             setError(null);
@@ -61,29 +63,31 @@ export function EditClientForm({ client }: { client: Client }) {
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="name">Legal name</Label>
-              <Input id="name" name="name" required defaultValue={client.name} />
+              <Input id="name" name="name" required readOnly={readOnly} defaultValue={client.name} />
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" name="email" type="email" required defaultValue={client.email} />
+              <Input id="email" name="email" type="email" required readOnly={readOnly} defaultValue={client.email} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="phone">Mobile</Label>
-              <Input id="phone" name="phone" defaultValue={client.phone ?? ""} />
+              <Input id="phone" name="phone" readOnly={readOnly} defaultValue={client.phone ?? ""} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="pan">PAN</Label>
-              <Input id="pan" name="pan" maxLength={10} className="uppercase" defaultValue={client.pan ?? ""} />
+              <Input id="pan" name="pan" maxLength={10} readOnly={readOnly} className="uppercase" defaultValue={client.pan ?? ""} />
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="address">Address</Label>
-              <Input id="address" name="address" defaultValue={client.address ?? ""} />
+              <Input id="address" name="address" readOnly={readOnly} defaultValue={client.address ?? ""} />
             </div>
           </div>
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
-          <Button type="submit" variant="forest" disabled={pending}>
-            {pending ? "Saving…" : "Save changes"}
-          </Button>
+          {!readOnly ? (
+            <Button type="submit" variant="forest" disabled={pending}>
+              {pending ? "Saving…" : "Save changes"}
+            </Button>
+          ) : null}
         </form>
       </CardContent>
     </Card>

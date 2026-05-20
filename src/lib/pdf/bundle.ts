@@ -62,6 +62,7 @@ export type PdfEngagementBundle = {
     approvalCertificateData: PdfCertificateData | null;
   };
   client: {
+    id: string;
     name: string;
     clientCode: string;
     email: string;
@@ -140,6 +141,7 @@ function buildBundle(
       approvalCertificateData: cert,
     },
     client: {
+      id: engagement.clientId,
       name: engagement.client.name,
       clientCode: engagement.client.clientCode,
       email: engagement.client.email,
@@ -188,11 +190,11 @@ async function attachAuditLogs(bundle: PdfEngagementBundle): Promise<PdfEngageme
     ...bundle,
     auditLogs: logs.map((l) => ({
       createdAt: l.createdAt,
-      action: l.action,
+      action: l.eventType || l.action,
       ipAddress: l.ipAddress,
       userAgent: l.userAgent,
-      actorEmail: l.user?.email ?? null,
-      details: l.details ?? {},
+      actorEmail: l.performedByEmail ?? l.user?.email ?? null,
+      details: (l.metadata ?? l.details) ?? {},
     })),
   };
 }

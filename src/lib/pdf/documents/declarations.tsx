@@ -1,20 +1,19 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
 import type { PdfEngagementBundle } from "@/lib/pdf/bundle";
-import { formatPdfDateTime } from "@/lib/pdf/format";
+import { formatPdfDateTime, formatUserAgentSummary } from "@/lib/pdf/format";
 import {
   NonBreakableSection,
   PageTransitionSeparator,
   PdfPageContent,
   pdfPageStyle,
 } from "@/lib/pdf/layout";
+import { baseStyles, PdfFooter } from "@/lib/pdf/primitives";
 import {
-  baseStyles,
-  MetaRow,
-  MetaTable,
-  PdfFooter,
-  PdfHeader,
-  SectionHeading,
-} from "@/lib/pdf/primitives";
+  PdfClientEngagementMeta,
+  PdfDocumentHeader,
+  PdfFirmDetailsBlock,
+  PdfVerificationReferenceBlock,
+} from "@/lib/pdf/shared-blocks";
 
 export function DeclarationsPdfDocument({
   bundle,
@@ -27,20 +26,17 @@ export function DeclarationsPdfDocument({
     <Document title={`Declarations — ${bundle.engagement.engagementCode}`}>
       <Page size="A4" style={pdfPageStyle()} wrap>
         <PdfPageContent>
-          <PdfHeader subtitle="Mandatory Declaration Acceptance Record" />
-          <Text style={baseStyles.docTitle}>Declaration Acceptance Record</Text>
+          <PdfDocumentHeader
+            title="Declaration Acceptance Record"
+            subtitle="Mandatory declarations — OTP consent"
+          />
 
-          <NonBreakableSection sectionKey="metadataBlock" debugLabel="declarations-meta">
-            <MetaTable sectionKey="metadataBlock">
-              <MetaRow label="Client" value={bundle.client.name} />
-              <MetaRow label="Client ID" value={bundle.client.clientCode} />
-              <MetaRow label="Engagement ID" value={bundle.engagement.engagementCode} />
-            </MetaTable>
-          </NonBreakableSection>
+          <PdfFirmDetailsBlock />
+          <PdfClientEngagementMeta bundle={bundle} />
 
           <PageTransitionSeparator />
 
-          <SectionHeading>Declarations</SectionHeading>
+          <Text style={baseStyles.sectionTitle}>Declarations</Text>
 
           {bundle.declarations.map((d, i) => (
             <NonBreakableSection
@@ -65,11 +61,18 @@ export function DeclarationsPdfDocument({
                   Accepted at: {formatPdfDateTime(d.acceptedAt)}
                 </Text>
                 <Text style={{ fontSize: 8, color: "#5C5C5C", marginTop: 4 }}>
-                  IP: {d.ipAddress ?? "—"} · User agent: {(d.userAgent ?? "—").slice(0, 80)}
+                  IP: {d.ipAddress ?? "—"}
+                </Text>
+                <Text style={{ fontSize: 8, color: "#5C5C5C", marginTop: 2 }}>
+                  User agent: {formatUserAgentSummary(d.userAgent)}
                 </Text>
               </View>
             </NonBreakableSection>
           ))}
+
+          <PageTransitionSeparator />
+
+          <PdfVerificationReferenceBlock bundle={bundle} />
         </PdfPageContent>
 
         <PdfFooter generatedAt={generatedAt} />

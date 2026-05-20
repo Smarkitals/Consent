@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireStaffUser } from "@/lib/session";
+import { Permission } from "@/lib/auth/rbac";
+import { requirePermission } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
 import { allocateNextClientCode } from "@/lib/client-code";
 import { DUPLICATE_PAN_MESSAGE, normalizePan } from "@/lib/pan";
 import { Prisma } from "@prisma/client";
+import { isRecordArchived } from "@/lib/record-protection";
 
 const clientSchema = z.object({
   name: z.string().min(1),
@@ -19,7 +21,7 @@ const clientSchema = z.object({
 });
 
 export async function createClientAction(input: z.infer<typeof clientSchema>) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.clientsCreate);
   const parsed = clientSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: "Invalid client data" };
   const h = headers();
@@ -56,10 +58,12 @@ export async function createClientAction(input: z.infer<typeof clientSchema>) {
 
   await writeAuditLog(
     {
+      eventType: "CLIENT_CREATED",
       entityType: "Client",
       entityId: client.id,
-      action: "CLIENT_CREATED",
-      details: { email: client.email, clientCode: client.clientCode },
+      clientId: client.id,
+      metadata: { email: client.email, clientCode: client.clientCode },
+      performedByEmail: user.email,
     },
     { userId: user.id, ipAddress: ip, userAgent: ua }
   );
@@ -70,12 +74,21 @@ export async function createClientAction(input: z.infer<typeof clientSchema>) {
 }
 
 export async function updateClientAction(id: string, input: z.infer<typeof clientSchema>) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.clientsUpdate);
   const parsed = clientSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: "Invalid client data" };
   const h = headers();
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip");
   const ua = h.get("user-agent");
+
+  const existingClient = await prisma.client.findUnique({
+    where: { id },
+    select: { archivedAt: true },
+  });
+  if (!existingClient) return { ok: false as const, error: "Client not found" };
+  if (isRecordArchived(existingClient)) {
+    return { ok: false as const, error: "Archived clients cannot be edited." };
+  }
 
   const pan = normalizePan(parsed.data.pan);
   if (pan) {
@@ -104,7 +117,13 @@ export async function updateClientAction(id: string, input: z.infer<typeof clien
   }
 
   await writeAuditLog(
-    { entityType: "Client", entityId: id, action: "CLIENT_UPDATED" },
+    {
+      eventType: "CLIENT_UPDATED",
+      entityType: "Client",
+      entityId: id,
+      clientId: id,
+      performedByEmail: user.email,
+    },
     { userId: user.id, ipAddress: ip, userAgent: ua }
   );
 

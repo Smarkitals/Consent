@@ -6,7 +6,15 @@ import { revokeEngagementAction } from "@/lib/actions/engagement-lifecycle";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
-export function RevokeEngagementControl({ engagementId, disabled }: { engagementId: string; disabled?: boolean }) {
+export function RevokeEngagementControl({
+  engagementId,
+  disabled,
+  disabledReason,
+}: {
+  engagementId: string;
+  disabled?: boolean;
+  disabledReason?: string;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -20,6 +28,7 @@ export function RevokeEngagementControl({ engagementId, disabled }: { engagement
         variant="outline"
         className="border-red-200 text-red-900 hover:bg-red-50"
         disabled={disabled}
+        title={disabled ? disabledReason : undefined}
         onClick={() => setOpen(true)}
       >
         Revoke engagement

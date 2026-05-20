@@ -5,7 +5,8 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { EngagementStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
-import { requireStaffUser } from "@/lib/session";
+import { Permission } from "@/lib/auth/rbac";
+import { requirePermission } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
 import { requireEngagementUnlocked } from "@/lib/engagement-lock";
@@ -135,7 +136,7 @@ async function syncFilingSummaryRegime(
 }
 
 export async function createEngagementAction(input: z.infer<typeof createSchema>) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsCreate);
   const parsed = createSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: "Invalid engagement data" };
 
@@ -151,9 +152,20 @@ export async function createEngagementAction(input: z.infer<typeof createSchema>
 
   const client = await prisma.client.findUnique({
     where: { id: parsed.data.clientId },
-    select: { id: true, clientCode: true, name: true, email: true, phone: true, pan: true },
+    select: {
+      id: true,
+      clientCode: true,
+      name: true,
+      email: true,
+      phone: true,
+      pan: true,
+      archivedAt: true,
+    },
   });
   if (!client) return { ok: false as const, error: "Client not found" };
+  if (client.archivedAt) {
+    return { ok: false as const, error: "Cannot create engagements for an archived client." };
+  }
 
   const editable: PlaceholderValues = stripFirmPlaceholderValues({
     ...buildDefaultPlaceholderValues(template.placeholders, client),
@@ -229,7 +241,7 @@ export async function updateEngagementAgreementAction(
   engagementId: string,
   placeholderValues: PlaceholderValues
 ) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsUpdate);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 
@@ -309,6 +321,7 @@ export async function previewEngagementAgreementAction(
   templateId: string,
   placeholderValues: PlaceholderValues
 ) {
+  await requirePermission(Permission.engagementsView);
   const template = await getTemplateById(templateId);
   if (!template) return { ok: false as const, error: "Template not found" };
   const values = stripFirmPlaceholderValues({
@@ -324,7 +337,7 @@ export async function previewEngagementAgreementAction(
 }
 
 export async function getEngagementPlaceholderValuesAction(engagementId: string) {
-  await requireStaffUser();
+  await requirePermission(Permission.engagementsView);
   const e = await prisma.itrEngagement.findUnique({
     where: { id: engagementId },
     include: { client: true, agreementTemplate: true },
@@ -371,7 +384,7 @@ export async function updateEngagementDeclarationsAction(
   engagementId: string,
   input: z.infer<typeof declarationsSchema>
 ) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsUpdate);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 
@@ -406,7 +419,7 @@ export async function markEngagementAwaitingApprovalAction(engagementId: string)
 }
 
 export async function markEngagementSentForConsentAction(engagementId: string) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsSend);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 
@@ -431,8 +444,20 @@ export async function markEngagementSentForConsentAction(engagementId: string) {
     data: { status: EngagementStatus.SENT },
   });
 
+  const engagementRow = await prisma.itrEngagement.findUnique({
+    where: { id: engagementId },
+    select: { clientId: true },
+  });
+
   await writeAuditLog(
-    { entityType: "ItrEngagement", entityId: engagementId, action: "STATUS_SENT_FOR_CONSENT" },
+    {
+      eventType: "ENGAGEMENT_SENT",
+      entityType: "ItrEngagement",
+      entityId: engagementId,
+      clientId: engagementRow?.clientId,
+      engagementId,
+      metadata: { status: EngagementStatus.SENT },
+    },
     { userId: user.id, ipAddress: ip, userAgent: ua }
   );
 

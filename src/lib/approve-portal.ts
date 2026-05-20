@@ -378,9 +378,8 @@ export async function loadApprovePortal(rawToken: string): Promise<ApprovePortal
 
   const linkOpened = await prisma.auditLog.findFirst({
     where: {
-      entityType: "ItrEngagement",
-      entityId: e.id,
-      action: "CLIENT_CONSENT_LINK_OPENED",
+      engagementId: e.id,
+      eventType: "APPROVAL_LINK_OPENED",
     },
     select: { id: true },
   });
@@ -389,10 +388,12 @@ export async function loadApprovePortal(rawToken: string): Promise<ApprovePortal
     const h = headers();
     await writeAuditLog(
       {
+        eventType: "APPROVAL_LINK_OPENED",
         entityType: "ItrEngagement",
         entityId: e.id,
-        action: "CLIENT_CONSENT_LINK_OPENED",
-        details: { approvalTokenId: token.id },
+        clientId: e.clientId,
+        engagementId: e.id,
+        metadata: { approvalTokenId: token.id },
       },
       headersToAuditContext(h)
     );

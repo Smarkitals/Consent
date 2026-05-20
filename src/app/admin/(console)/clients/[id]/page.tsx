@@ -13,6 +13,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { engagementTypeLabel } from "@/lib/engagement-types";
 import { ClientEngagementRowActions } from "@/components/admin/client-engagement-row-actions";
 import { EditClientForm } from "./edit-client-form";
+import { ArchivedBanner } from "@/components/admin/archived-banner";
+import { ArchiveClientButton } from "@/components/admin/archive-client-button";
+import {
+  canArchiveClient,
+  isRecordArchived,
+} from "@/lib/record-protection";
+import { labelAuditAction } from "@/lib/pdf/audit-labels";
+import { requireAuthUser } from "@/lib/auth/guards";
+import { capabilitiesForRole } from "@/lib/auth/capabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +41,10 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
     },
   });
   if (!client) notFound();
+
+  const caps = capabilitiesForRole((await requireAuthUser()).role);
+  const archived = isRecordArchived(client);
+  const archiveGate = canArchiveClient(client, client.engagements);
 
   const auditLogs = await prisma.auditLog.findMany({
     where: {
@@ -56,10 +69,30 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
           <h1 className="mt-2 font-serif text-3xl font-medium text-[var(--text-charcoal)]">{client.name}</h1>
           <p className="mt-2 font-mono text-sm text-[var(--accent-forest)]">{client.clientCode}</p>
         </div>
-        <Link href={`/admin/engagements/new?clientId=${client.id}`}>
-          <Button variant="forest">Create engagement</Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {!archived && caps.engagementsCreate ? (
+            <Link href={`/admin/engagements/new?clientId=${client.id}`}>
+              <Button variant="forest">Create engagement</Button>
+            </Link>
+          ) : null}
+          {caps.clientsArchive ? (
+            <ArchiveClientButton
+              clientId={client.id}
+              clientCode={client.clientCode}
+              canArchive={archiveGate.allowed}
+              blockReason={archiveGate.reason}
+            />
+          ) : null}
+        </div>
       </header>
+
+      {archived && client.archivedAt ? (
+        <ArchivedBanner
+          entityLabel="client"
+          archivedAt={client.archivedAt}
+          archiveReason={client.archiveReason}
+        />
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm lg:col-span-2">
@@ -106,7 +139,7 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
         </Card>
       </div>
 
-      <EditClientForm client={client} />
+      <EditClientForm client={client} readOnly={archived || !caps.clientsUpdate} />
 
       <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
         <CardHeader>
@@ -170,7 +203,7 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
             <ul className="space-y-3 text-sm">
               {auditLogs.map((log) => (
                 <li key={log.id} className="border-b border-[var(--border-soft)]/70 pb-3 last:border-0">
-                  <p className="font-medium text-[var(--text-charcoal)]">{log.action}</p>
+                  <p className="font-medium text-[var(--text-charcoal)]">{labelAuditAction(log.action)}</p>
                   {typeof log.details === "object" &&
                   log.details !== null &&
                   "message" in (log.details as Record<string, unknown>) ? (

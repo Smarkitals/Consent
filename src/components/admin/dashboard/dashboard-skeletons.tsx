@@ -2,7 +2,25 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 function Shimmer({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-[var(--border-soft)]/80", className)} />;
+  return (
+    <div
+      className={cn("animate-pulse rounded-md bg-[var(--border-soft)]/60", className)}
+      aria-hidden
+    />
+  );
+}
+
+/** Compact row placeholder for dashboard tables. */
+export function TableRowSkeleton({ cols = 6 }: { cols?: number }) {
+  return (
+    <tr className="border-b border-[var(--border-soft)]/80 last:border-0">
+      {Array.from({ length: cols }).map((_, i) => (
+        <td key={i} className="py-3 pr-4">
+          <Shimmer className="h-4 w-full max-w-[8rem]" />
+        </td>
+      ))}
+    </tr>
+  );
 }
 
 export function StatCardSkeleton() {
@@ -26,10 +44,14 @@ export function RecentEngagementsSkeleton() {
         <Shimmer className="h-6 w-48" />
         <Shimmer className="mt-2 h-4 w-full max-w-md" />
       </CardHeader>
-      <CardContent className="space-y-3">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <Shimmer key={i} className="h-10 w-full" />
-        ))}
+      <CardContent className="overflow-x-auto">
+        <table className="w-full min-w-[880px]">
+          <tbody>
+            {Array.from({ length: 5 }).map((_, i) => (
+              <TableRowSkeleton key={i} />
+            ))}
+          </tbody>
+        </table>
       </CardContent>
     </Card>
   );

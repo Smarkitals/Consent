@@ -1,21 +1,20 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
 import type { PdfEngagementBundle } from "@/lib/pdf/bundle";
 import { labelAuditAction } from "@/lib/pdf/audit-labels";
-import { formatPdfDateTime } from "@/lib/pdf/format";
+import { formatPdfDateTime, formatUserAgentSummary } from "@/lib/pdf/format";
 import {
   NonBreakableSection,
   PageTransitionSeparator,
   PdfPageContent,
   pdfPageStyle,
 } from "@/lib/pdf/layout";
+import { baseStyles, PdfFooter } from "@/lib/pdf/primitives";
 import {
-  baseStyles,
-  MetaRow,
-  MetaTable,
-  PdfFooter,
-  PdfHeader,
-  SectionHeading,
-} from "@/lib/pdf/primitives";
+  PdfClientEngagementMeta,
+  PdfDocumentHeader,
+  PdfFirmDetailsBlock,
+  PdfVerificationReferenceBlock,
+} from "@/lib/pdf/shared-blocks";
 
 export function AuditTrailPdfDocument({
   bundle,
@@ -29,12 +28,14 @@ export function AuditTrailPdfDocument({
       createdAt: bundle.engagement.createdAt,
       label: "Engagement created",
       ip: null as string | null,
+      ua: null as string | null,
       actor: null as string | null,
     },
     ...bundle.auditLogs.map((l) => ({
       createdAt: l.createdAt,
       label: labelAuditAction(l.action),
       ip: l.ipAddress,
+      ua: l.userAgent,
       actor: l.actorEmail,
     })),
   ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
@@ -43,19 +44,14 @@ export function AuditTrailPdfDocument({
     <Document title={`Audit Trail — ${bundle.engagement.engagementCode}`}>
       <Page size="A4" style={pdfPageStyle()} wrap>
         <PdfPageContent>
-          <PdfHeader subtitle="Engagement Audit Timeline" />
-          <Text style={baseStyles.docTitle}>Audit Trail</Text>
+          <PdfDocumentHeader title="Audit Trail" subtitle="Engagement activity timeline" />
 
-          <NonBreakableSection sectionKey="metadataBlock" debugLabel="audit-meta">
-            <MetaTable sectionKey="metadataBlock">
-              <MetaRow label="Client" value={bundle.client.name} />
-              <MetaRow label="Engagement ID" value={bundle.engagement.engagementCode} />
-            </MetaTable>
-          </NonBreakableSection>
+          <PdfFirmDetailsBlock />
+          <PdfClientEngagementMeta bundle={bundle} />
 
           <PageTransitionSeparator />
 
-          <SectionHeading>Chronological events</SectionHeading>
+          <Text style={baseStyles.sectionTitle}>Chronological events</Text>
 
           {events.map((e, i) => (
             <NonBreakableSection
@@ -84,10 +80,19 @@ export function AuditTrailPdfDocument({
                   {e.ip ? (
                     <Text style={{ fontSize: 8, color: "#5C5C5C", marginTop: 2 }}>IP: {e.ip}</Text>
                   ) : null}
+                  {e.ua ? (
+                    <Text style={{ fontSize: 8, color: "#5C5C5C", marginTop: 2 }}>
+                      User agent: {formatUserAgentSummary(e.ua)}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             </NonBreakableSection>
           ))}
+
+          <PageTransitionSeparator />
+
+          <PdfVerificationReferenceBlock bundle={bundle} />
         </PdfPageContent>
 
         <PdfFooter generatedAt={generatedAt} />

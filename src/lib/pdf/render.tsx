@@ -9,10 +9,9 @@ export type PdfDocumentType = "agreement" | "acknowledgement" | "declarations" |
 
 export async function renderEngagementPdf(
   type: PdfDocumentType,
-  bundle: PdfEngagementBundle
+  bundle: PdfEngagementBundle,
+  generatedAt: Date = new Date()
 ): Promise<Buffer> {
-  const generatedAt = new Date();
-
   const doc =
     type === "agreement" ? (
       <AgreementPdfDocument bundle={bundle} generatedAt={generatedAt} />

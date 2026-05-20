@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { EngagementStatus, isPendingStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
-import { requireStaffUser } from "@/lib/session";
+import { Permission } from "@/lib/auth/rbac";
+import { requirePermission } from "@/lib/session";
 import { getSiteUrl } from "@/lib/site-url";
 import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
@@ -130,7 +131,7 @@ function emailNoticeFromResult(result: Awaited<ReturnType<typeof sendEngagementC
 
 /** Mark awaiting approval, issue a fresh token, email the client, and return the URL for staff copy. */
 export async function publishConsentRequestAction(engagementId: string) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsSend);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 
@@ -207,7 +208,7 @@ function revalidatePaths(engagementId: string) {
 
 /** Rotate token (awaiting engagements), email client, return new URL. */
 export async function createApprovalLinkAction(engagementId: string) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsSend);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 
@@ -272,7 +273,7 @@ export async function createApprovalLinkAction(engagementId: string) {
 
 /** Resend the current active link email without rotating the token. */
 export async function resendConsentEmailAction(engagementId: string) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsSend);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 
@@ -326,7 +327,7 @@ export async function resendConsentEmailAction(engagementId: string) {
 }
 
 export async function revokeOpenTokensAction(engagementId: string) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsRevoke);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 

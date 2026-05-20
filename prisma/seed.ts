@@ -1,3 +1,8 @@
+/**
+ * Idempotent seed — safe to re-run on dev/staging.
+ * PRODUCTION: run manually only when needed; never as part of migrate deploy.
+ * Do not use migrate reset or db push --accept-data-loss on production databases.
+ */
 import { PrismaClient, UserRole } from "@prisma/client";
 import { buildPlaceholderFields } from "../src/lib/agreement-template/engine";
 import { GST_ENGAGEMENT_TEMPLATE_BODY, ITR_ENGAGEMENT_TEMPLATE_BODY } from "../src/lib/agreement-template/seed-bodies";

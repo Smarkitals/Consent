@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { ConsentEmailStatus, type Prisma } from "@prisma/client";
 import { EngagementStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
-import { requireStaffUser } from "@/lib/session";
+import { Permission } from "@/lib/auth/rbac";
+import { requirePermission } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
 import { requireEngagementUnlocked } from "@/lib/engagement-lock";
@@ -103,7 +104,7 @@ async function resolveConsentLink(engagementId: string) {
 
 /** Issue or reuse an active consent link without sending email. */
 export async function ensureEngagementConsentLinkAction(engagementId: string) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsSend);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 
@@ -144,7 +145,7 @@ export async function ensureEngagementConsentLinkAction(engagementId: string) {
 }
 
 async function sendConsentEmailForEngagement(engagementId: string, action: "send" | "resend") {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsSend);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 
@@ -283,10 +284,12 @@ async function sendConsentEmailForEngagement(engagementId: string, action: "send
 
   await writeAuditLog(
     {
+      eventType: action === "resend" ? "CONSENT_EMAIL_RESENT" : "CONSENT_EMAIL_SENT",
       entityType: "ItrEngagement",
       entityId: engagementId,
-      action: action === "resend" ? "CONSENT_EMAIL_RESENT" : "CONSENT_EMAIL_SENT",
-      details: {
+      clientId: engagement.clientId,
+      engagementId,
+      metadata: {
         to: recipient.email,
         messageId: emailResult.messageId,
         expiresAt: expiresAt.toISOString(),
@@ -295,6 +298,7 @@ async function sendConsentEmailForEngagement(engagementId: string, action: "send
         sentByEmail: sentBy.sentByEmail,
         sentByName: sentBy.sentByName,
       },
+      performedByEmail: user.email,
     },
     { userId: user.id, ipAddress: ctx.ip, userAgent: ctx.ua }
   );

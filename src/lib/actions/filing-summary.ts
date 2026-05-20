@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { requireStaffUser } from "@/lib/session";
+import { Permission } from "@/lib/auth/rbac";
+import { requirePermission } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
 import { requireEngagementUnlocked } from "@/lib/engagement-lock";
@@ -37,7 +38,7 @@ export async function upsertFilingSummaryAction(
   engagementId: string,
   input: z.infer<typeof summarySchema>
 ) {
-  const user = await requireStaffUser();
+  const user = await requirePermission(Permission.engagementsUpdate);
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
 

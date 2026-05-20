@@ -11,42 +11,46 @@ const FILENAME_SUFFIX: Record<PdfDocumentType, string> = {
   "audit-trail": "audit-trail",
 };
 
+export type PdfDownloadActor = {
+  kind: "admin" | "client";
+  userId?: string | null;
+  downloadedBy: string;
+};
+
 export async function serveEngagementPdf(
   bundle: PdfEngagementBundle,
   type: PdfDocumentType,
-  actor: "admin" | "client",
-  userId?: string | null
+  actor: PdfDownloadActor
 ): Promise<Response> {
   const generatedAt = new Date();
-  const buffer = await renderEngagementPdf(type, bundle);
+  const downloadedAt = new Date();
+  const buffer = await renderEngagementPdf(type, bundle, generatedAt);
   const suffix = pdfTypeToAuditSuffix(type);
   const h = headers();
   const auditCtx = {
     ...headersToAuditContext(h),
-    userId: userId ?? undefined,
+    userId: actor.userId ?? undefined,
   };
 
   await writeAuditLog(
     {
+      eventType: `PDF_DOWNLOADED_${suffix}`,
       entityType: "ItrEngagement",
       entityId: bundle.engagement.id,
-      action: `PDF_GENERATED_${suffix}`,
-      details: { documentType: type, generatedAt: generatedAt.toISOString(), actor },
-    },
-    auditCtx
-  );
-
-  await writeAuditLog(
-    {
-      entityType: "ItrEngagement",
-      entityId: bundle.engagement.id,
-      action: `PDF_DOWNLOADED_${suffix}`,
-      details: {
+      clientId: bundle.client.id,
+      engagementId: bundle.engagement.id,
+      metadata: {
         documentType: type,
+        downloadedAt: downloadedAt.toISOString(),
         generatedAt: generatedAt.toISOString(),
-        downloadedAt: new Date().toISOString(),
-        actor,
+        downloadedBy: actor.downloadedBy,
+        actorKind: actor.kind,
+        engagementCode: bundle.engagement.engagementCode,
+        clientCode: bundle.client.clientCode,
+        ipAddress: auditCtx.ipAddress ?? null,
+        userAgent: auditCtx.userAgent ?? null,
       },
+      performedByEmail: actor.kind === "admin" ? actor.downloadedBy : undefined,
     },
     auditCtx
   );

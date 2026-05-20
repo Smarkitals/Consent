@@ -7,6 +7,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ConsentEmailStatusBadge } from "@/components/admin/consent-email-status-badge";
 import { EngagementTableActions } from "@/components/admin/engagement-table-actions";
 import { Button } from "@/components/ui/button";
+import { Suspense } from "react";
+import { ListViewToggle } from "@/components/admin/list-view-toggle";
+import {
+  activeEngagementWhere,
+  archivedEngagementWhere,
+  parseArchiveView,
+} from "@/lib/record-protection";
+import { requireAuthUser } from "@/lib/auth/guards";
+import { capabilitiesForRole } from "@/lib/auth/capabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -17,10 +26,19 @@ function resolveTypeLabel(engagementKind: string, templateType?: string | null) 
   return engagementTypeLabel("ITR");
 }
 
-export default async function EngagementsPage() {
+export default async function EngagementsPage({
+  searchParams,
+}: {
+  searchParams: { view?: string };
+}) {
   await ensureAllEngagementsHaveCodes();
+  const caps = capabilitiesForRole((await requireAuthUser()).role);
+
+  const view = parseArchiveView(searchParams.view);
+  const archiveFilter = view === "archived" ? archivedEngagementWhere() : activeEngagementWhere();
 
   const engagements = await prisma.itrEngagement.findMany({
+    where: archiveFilter,
     orderBy: { updatedAt: "desc" },
     take: 200,
     include: {
@@ -48,15 +66,28 @@ export default async function EngagementsPage() {
             ITR and GST consent workflows, links, and email status company-wide.
           </p>
         </div>
-        <Link href="/admin/engagements/new">
-          <Button variant="forest">Create engagement</Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Suspense fallback={null}>
+            <ListViewToggle basePath="/admin/engagements" />
+          </Suspense>
+          {view === "active" && caps.engagementsCreate ? (
+            <Link href="/admin/engagements/new">
+              <Button variant="forest">Create engagement</Button>
+            </Link>
+          ) : null}
+        </div>
       </header>
 
       <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
         <CardHeader>
-          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">All engagements</CardTitle>
-          <CardDescription className="text-[var(--text-muted)]">Latest 200 engagements by last update.</CardDescription>
+          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">
+            {view === "archived" ? "Archived engagements" : "Active engagements"}
+          </CardTitle>
+          <CardDescription className="text-[var(--text-muted)]">
+            {view === "archived"
+              ? "Archived workflows — signed agreements and audit history preserved."
+              : "Latest 200 active engagements by last update."}
+          </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <table className="w-full min-w-[1400px] text-left text-sm">
