@@ -2,7 +2,20 @@ import { Document, Page, Text, View } from "@react-pdf/renderer";
 import type { PdfEngagementBundle } from "@/lib/pdf/bundle";
 import { labelAuditAction } from "@/lib/pdf/audit-labels";
 import { formatPdfDateTime } from "@/lib/pdf/format";
-import { baseStyles, MetaRow, PdfFooter, PdfHeader } from "@/lib/pdf/primitives";
+import {
+  NonBreakableSection,
+  PageTransitionSeparator,
+  PdfPageContent,
+  pdfPageStyle,
+} from "@/lib/pdf/layout";
+import {
+  baseStyles,
+  MetaRow,
+  MetaTable,
+  PdfFooter,
+  PdfHeader,
+  SectionHeading,
+} from "@/lib/pdf/primitives";
 
 export function AuditTrailPdfDocument({
   bundle,
@@ -28,40 +41,54 @@ export function AuditTrailPdfDocument({
 
   return (
     <Document title={`Audit Trail — ${bundle.engagement.engagementCode}`}>
-      <Page size="A4" style={baseStyles.page} wrap>
-        <PdfHeader subtitle="Engagement Audit Timeline" />
-        <Text style={baseStyles.docTitle}>Audit Trail</Text>
+      <Page size="A4" style={pdfPageStyle()} wrap>
+        <PdfPageContent>
+          <PdfHeader subtitle="Engagement Audit Timeline" />
+          <Text style={baseStyles.docTitle}>Audit Trail</Text>
 
-        <MetaRow label="Client" value={bundle.client.name} />
-        <MetaRow label="Engagement ID" value={bundle.engagement.engagementCode} />
+          <NonBreakableSection sectionKey="metadataBlock" debugLabel="audit-meta">
+            <MetaTable sectionKey="metadataBlock">
+              <MetaRow label="Client" value={bundle.client.name} />
+              <MetaRow label="Engagement ID" value={bundle.engagement.engagementCode} />
+            </MetaTable>
+          </NonBreakableSection>
 
-        <Text style={baseStyles.sectionTitle}>Chronological events</Text>
+          <PageTransitionSeparator />
 
-        {events.map((e, i) => (
-          <View
-            key={i}
-            style={{
-              flexDirection: "row",
-              marginBottom: 8,
-              paddingBottom: 6,
-              borderBottomWidth: 1,
-              borderBottomColor: "#E8E4DC",
-            }}
-          >
-            <Text style={{ width: 115, fontSize: 8, color: "#5C5C5C" }}>
-              {formatPdfDateTime(e.createdAt)}
-            </Text>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 9, fontFamily: "Helvetica-Bold" }}>{e.label}</Text>
-              {e.actor ? (
-                <Text style={{ fontSize: 8, color: "#5C5C5C", marginTop: 2 }}>Staff: {e.actor}</Text>
-              ) : null}
-              {e.ip ? (
-                <Text style={{ fontSize: 8, color: "#5C5C5C", marginTop: 1 }}>IP: {e.ip}</Text>
-              ) : null}
-            </View>
-          </View>
-        ))}
+          <SectionHeading>Chronological events</SectionHeading>
+
+          {events.map((e, i) => (
+            <NonBreakableSection
+              key={i}
+              sectionKey="auditEventRow"
+              debugLabel={`audit-event-${i}`}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  marginBottom: 8,
+                  paddingBottom: 8,
+                  paddingTop: 4,
+                  borderBottomWidth: 1,
+                  borderBottomColor: "#E8E4DC",
+                }}
+              >
+                <Text style={{ width: 115, fontSize: 8, color: "#5C5C5C" }}>
+                  {formatPdfDateTime(e.createdAt)}
+                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 9, fontFamily: "Helvetica-Bold" }}>{e.label}</Text>
+                  {e.actor ? (
+                    <Text style={{ fontSize: 8, color: "#5C5C5C", marginTop: 3 }}>Staff: {e.actor}</Text>
+                  ) : null}
+                  {e.ip ? (
+                    <Text style={{ fontSize: 8, color: "#5C5C5C", marginTop: 2 }}>IP: {e.ip}</Text>
+                  ) : null}
+                </View>
+              </View>
+            </NonBreakableSection>
+          ))}
+        </PdfPageContent>
 
         <PdfFooter generatedAt={generatedAt} />
       </Page>
