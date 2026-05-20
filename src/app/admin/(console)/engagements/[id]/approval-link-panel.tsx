@@ -42,8 +42,8 @@ export function ApprovalLinkPanel({
     );
   }
 
-  const canPublish = readyToPublish && (status === "DRAFT" || status === "REJECTED" || status === "AWAITING_APPROVAL");
-  const awaiting = status === "AWAITING_APPROVAL";
+  const canPublish = readyToPublish && (status === "DRAFT" || status === "REJECTED" || status === "SENT");
+  const awaiting = status === "SENT";
 
   return (
     <div className="space-y-6">

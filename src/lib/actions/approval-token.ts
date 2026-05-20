@@ -157,7 +157,7 @@ export async function publishConsentRequestAction(engagementId: string) {
   const { rawToken, expiresAt } = await prisma.$transaction(async (tx) => {
     await tx.itrEngagement.update({
       where: { id: engagementId },
-      data: { status: EngagementStatus.AWAITING_APPROVAL },
+      data: { status: EngagementStatus.SENT },
     });
     return await issueTokenInTx(tx, engagementId);
   });
@@ -225,10 +225,10 @@ export async function createApprovalLinkAction(engagementId: string) {
     }
     return { ok: false as const, error: "Engagement is not ready for a consent link." };
   }
-  if (engagement.status !== EngagementStatus.AWAITING_APPROVAL) {
+  if (engagement.status !== EngagementStatus.SENT) {
     return {
       ok: false as const,
-      error: "Engagement must be awaiting client approval (or use “Send consent request” from draft).",
+      error: "Engagement must be in “sent for consent” state (or use “Send consent request” from draft).",
     };
   }
 

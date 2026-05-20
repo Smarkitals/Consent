@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import type { ItrEngagement } from "@prisma/client";
+import { engagementStaffContentLocked } from "./engagement-lineage";
 
 export function isEngagementLocked(e: Pick<ItrEngagement, "approvalLocked" | "approvalStatus">): boolean {
   return e.approvalLocked || e.approvalStatus === "APPROVED";
@@ -8,9 +9,17 @@ export function isEngagementLocked(e: Pick<ItrEngagement, "approvalLocked" | "ap
 export async function requireEngagementUnlocked(engagementId: string) {
   const e = await prisma.itrEngagement.findUnique({
     where: { id: engagementId },
-    select: { id: true, approvalLocked: true, approvalStatus: true },
+    select: { id: true, approvalLocked: true, approvalStatus: true, status: true },
   });
   if (!e) return { ok: false as const, error: "Engagement not found" };
-  if (isEngagementLocked(e)) return { ok: false as const, error: "This engagement is approved and locked." };
+  if (engagementStaffContentLocked(e)) {
+    return {
+      ok: false as const,
+      error:
+        e.status === "SUPERSEDED" || e.status === "REVOKED" || e.status === "EXPIRED"
+          ? "This engagement can no longer be edited."
+          : "This engagement is approved and locked.",
+    };
+  }
   return { ok: true as const, engagement: e };
 }

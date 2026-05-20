@@ -14,8 +14,12 @@ enum UserRole {
 
 enum EngagementStatus {
   DRAFT
-  AWAITING_APPROVAL
+  /// Consent link published / awaiting client action (replaces legacy AWAITING_APPROVAL).
+  SENT
   APPROVED
+  SUPERSEDED
+  REVOKED
+  EXPIRED
   REJECTED
 }
 
@@ -91,6 +95,7 @@ model User {
   auditLogs          AuditLog[]
   engagementsCreated ItrEngagement[] @relation("EngagementCreatedBy")
   consentEmailsSent  ItrEngagement[] @relation("ConsentEmailSentBy")
+  engagementsRevoked ItrEngagement[] @relation("EngagementRevokedBy")
 }
 
 model Client {
@@ -137,6 +142,20 @@ model ItrEngagement {
   sentByDesignation         String?
   engagementReference       String?
   status                    EngagementStatus   @default(DRAFT)
+  /// Monotonic lineage version for replacement chain (1 = original).
+  versionNumber             Int               @default(1)
+  /// Engagement this record replaces (prior version).
+  supersedesId              String?
+  priorEngagement           ItrEngagement?    @relation("EngagementPriorNext", fields: [supersedesId], references: [id], onDelete: SetNull)
+  derivedEngagements        ItrEngagement[]   @relation("EngagementPriorNext")
+  /// Engagement that replaced this record (denormalized; equals successor where supersedesId = this.id).
+  supersededById            String?           @unique
+  successorEngagement       ItrEngagement?    @relation("EngagementSupersededBy", fields: [supersededById], references: [id], onDelete: SetNull)
+  supersededPredecessors    ItrEngagement[]   @relation("EngagementSupersededBy")
+  revokedAt                 DateTime?
+  revokedReason             String?           @db.Text
+  revokedByUserId           String?
+  revokedByUser             User?             @relation("EngagementRevokedBy", fields: [revokedByUserId], references: [id], onDelete: SetNull)
   documentVersion           Int                @default(1)
   approvalStatus            ApprovalStatus     @default(PENDING)
   approvalLocked            Boolean            @default(false)
@@ -190,6 +209,7 @@ model ItrEngagement {
 
   @@index([clientId])
   @@index([status])
+  @@index([supersedesId])
 }
 
 /// Phase 1: email OTP verification (extensible — SMS can use a parallel model later).

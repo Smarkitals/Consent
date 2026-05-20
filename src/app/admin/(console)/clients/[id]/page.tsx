@@ -14,8 +14,11 @@ export const dynamic = "force-dynamic";
 
 const statusLabel: Record<EngagementStatus, string> = {
   DRAFT: "Draft",
-  AWAITING_APPROVAL: "Awaiting approval",
+  SENT: "Sent for consent",
   APPROVED: "Approved",
+  SUPERSEDED: "Superseded",
+  REVOKED: "Revoked",
+  EXPIRED: "Expired",
   REJECTED: "Rejected",
 };
 
@@ -103,7 +106,7 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
             </p>
             <p>
               <span className="text-[var(--text-muted)]">Pending consent:</span>{" "}
-              {client.engagements.filter((e) => e.status === EngagementStatus.AWAITING_APPROVAL).length}
+              {client.engagements.filter((e) => e.status === EngagementStatus.SENT).length}
             </p>
           </CardContent>
         </Card>

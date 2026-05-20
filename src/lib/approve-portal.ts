@@ -77,6 +77,13 @@ export type EngagementDocumentView = {
 
 export type ApprovePortalState =
   | { kind: "invalid"; message: string }
+  | { kind: "revoked"; message: string }
+  | {
+      kind: "superseded";
+      message: string;
+      replacementEngagementId: string;
+      replacementEngagementCode: string;
+    }
   | {
       kind: "approved";
       verificationCode: string | null;
@@ -155,6 +162,8 @@ function buildDocumentView(e: {
   approvalStatus?: string;
   approvedAt?: Date | null;
   approvalCertificateData?: unknown;
+  status?: string /** EngagementStatus */;
+  supersededById?: string | null;
 }): EngagementDocumentView {
   const fs = e.filingSummary;
   const filingType = e.filingType?.trim() || e.itrType?.trim() || fs?.regime?.trim() || null;
@@ -172,7 +181,11 @@ function buildDocumentView(e: {
   const businessName = e.businessName?.trim() || placeholders?.BUSINESS_NAME?.trim() || null;
 
   const approved =
-    Boolean(e.approvalLocked) && e.approvalStatus === ApprovalStatus.APPROVED && e.approvedAt;
+    Boolean(e.approvalLocked) &&
+    e.approvalStatus === ApprovalStatus.APPROVED &&
+    e.approvedAt &&
+    e.status !== "SUPERSEDED" &&
+    e.status !== "REVOKED";
 
   const electronicAcceptance =
     approved && e.approvedAt
@@ -308,6 +321,29 @@ export async function loadApprovePortal(rawToken: string): Promise<ApprovePortal
   }
 
   const e = await ensureEngagementLetterMatchesTemplate(token.engagement);
+
+  if (e.status === "REVOKED") {
+    return {
+      kind: "revoked",
+      message:
+        "This engagement has been revoked. Digital consent can no longer be completed through this link. Please contact Smarkitals Strategist LLP if you need assistance.",
+    };
+  }
+
+  if (e.status === "SUPERSEDED" && e.supersededById) {
+    const succ = await prisma.itrEngagement.findUnique({
+      where: { id: e.supersededById },
+      select: { id: true, engagementCode: true },
+    });
+    return {
+      kind: "superseded",
+      message:
+        "This engagement has been superseded by a newer version. Please use the consent link from your latest email from Smarkitals Strategist LLP.",
+      replacementEngagementId: succ?.id ?? e.supersededById,
+      replacementEngagementCode: succ?.engagementCode ?? e.supersededById,
+    };
+  }
+
   const doc = buildDocumentView(e);
 
   if (e.approvalLocked && e.approvalStatus === "APPROVED") {

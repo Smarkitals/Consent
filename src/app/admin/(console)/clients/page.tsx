@@ -44,7 +44,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: { q?
     const active = c.engagements.filter((e) => e.status !== EngagementStatus.APPROVED).length;
     const pending = c.engagements.filter(
       (e) =>
-        e.status === EngagementStatus.AWAITING_APPROVAL ||
+        e.status === EngagementStatus.SENT ||
         (e.approvalStatus === "PENDING" && e.status !== EngagementStatus.APPROVED)
     ).length;
     const lastActivity = c.engagements.reduce<Date | null>((max, e) => {

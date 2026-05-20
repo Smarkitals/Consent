@@ -407,11 +407,11 @@ export async function markEngagementAwaitingApprovalAction(engagementId: string)
 
   await prisma.itrEngagement.update({
     where: { id: engagementId },
-    data: { status: EngagementStatus.AWAITING_APPROVAL },
+    data: { status: EngagementStatus.SENT },
   });
 
   await writeAuditLog(
-    { entityType: "ItrEngagement", entityId: engagementId, action: "STATUS_AWAITING_APPROVAL" },
+    { entityType: "ItrEngagement", entityId: engagementId, action: "STATUS_SENT_FOR_CONSENT" },
     { userId: user.id, ipAddress: ip, userAgent: ua }
   );
 

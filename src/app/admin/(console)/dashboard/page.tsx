@@ -47,7 +47,7 @@ async function loadDashboardData(): Promise<DashboardData> {
           Promise.all([
             prisma.client.count(),
             prisma.itrEngagement.count(),
-            prisma.itrEngagement.count({ where: { status: "AWAITING_APPROVAL" } }),
+            prisma.itrEngagement.count({ where: { status: "SENT" } }),
             prisma.itrEngagement.count({ where: { status: "APPROVED" } }),
           ]),
         { label: "dashboard:counts" }
@@ -180,7 +180,7 @@ export default async function DashboardPage() {
         </Card>
         <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
           <CardHeader className="pb-2">
-            <CardDescription className="text-[var(--text-muted)]">Awaiting client</CardDescription>
+            <CardDescription className="text-[var(--text-muted)]">Sent for consent</CardDescription>
             <CardTitle className="font-serif text-3xl text-[var(--text-charcoal)]">
               {data.statsUnavailable && data.awaiting === 0 ? "—" : data.awaiting}
             </CardTitle>

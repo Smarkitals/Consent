@@ -29,6 +29,9 @@ import {
   buildAgreementExecutionAppendixPlain,
   parseApprovalCertificateIp,
 } from "@/lib/agreement-execution-appendix";
+import { engagementStaffContentLocked, getEngagementChainRowsForDisplay } from "@/lib/engagement-lineage";
+import { ReplaceEngagementButton } from "./replace-engagement-button";
+import { RevokeEngagementControl } from "./revoke-engagement-control";
 
 export const dynamic = "force-dynamic";
 
@@ -36,10 +39,16 @@ function statusLabel(s: EngagementStatus) {
   switch (s) {
     case EngagementStatus.DRAFT:
       return "Draft";
-    case EngagementStatus.AWAITING_APPROVAL:
-      return "Awaiting client approval";
+    case EngagementStatus.SENT:
+      return "Sent for consent";
     case EngagementStatus.APPROVED:
       return "Approved";
+    case EngagementStatus.SUPERSEDED:
+      return "Superseded";
+    case EngagementStatus.REVOKED:
+      return "Revoked";
+    case EngagementStatus.EXPIRED:
+      return "Expired";
     case EngagementStatus.REJECTED:
       return "Rejected";
     default:
@@ -64,9 +73,18 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
   const auditLogs = await prisma.auditLog.findMany({
     where: { entityType: "ItrEngagement", entityId: engagement.id },
     orderBy: { createdAt: "desc" },
-    take: 15,
+    take: 25,
     include: { user: { select: { email: true, name: true } } },
   });
+
+  const successorForBanner = engagement.supersededById
+    ? await prisma.itrEngagement.findUnique({
+        where: { id: engagement.supersededById },
+        select: { id: true, engagementCode: true },
+      })
+    : null;
+
+  const versionChain = await getEngagementChainRowsForDisplay(engagement.id);
 
   const activeToken = engagement.approvalTokens.find(
     (t) => !t.revokedAt && !t.usedAt && t.expiresAt > new Date()
@@ -74,7 +92,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
   const raw = activeToken ? decryptInviteToken(activeToken.inviteCipherText) : null;
   const initialCopyUrl = raw ? `${getSiteUrl()}/approve/${raw}` : null;
 
-  const locked = engagement.approvalLocked;
+  const locked = engagementStaffContentLocked(engagement);
   const fs = engagement.filingSummary;
   const consentReady = isConsentPublishReady({
     renderedEngagementLetter: engagement.renderedEngagementLetter,
@@ -158,6 +176,11 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
   });
   const renderedLetter = renderedLetterRaw ? `${renderedLetterRaw}\n${executionAppendix}` : null;
 
+  const downloadsAvailable =
+    engagement.approvalLocked &&
+    engagement.approvalStatus === ApprovalStatus.APPROVED &&
+    Boolean(engagement.approvedAt);
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -188,6 +211,9 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
               Approval: {engagement.approvalStatus}
             </span>
             <span className="rounded-full border border-[var(--border-soft)] bg-white/80 px-3 py-1 font-medium">
+              Lineage v{engagement.versionNumber}
+            </span>
+            <span className="rounded-full border border-[var(--border-soft)] bg-white/80 px-3 py-1 font-medium">
               Doc v{engagement.documentVersion} · Template v{engagement.templateVersion}
             </span>
             <ConsentEmailStatusBadge status={engagement.consentEmailStatus} />
@@ -198,8 +224,38 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
             ) : null}
           </div>
         </div>
-        <EngagementDownloadButtons engagementId={engagement.id} approved={locked} />
+        <EngagementDownloadButtons engagementId={engagement.id} approved={downloadsAvailable} />
       </div>
+
+      {engagement.status === EngagementStatus.SUPERSEDED && successorForBanner ? (
+        <div className="rounded-xl border border-amber-200/90 bg-amber-50/50 px-5 py-4 text-sm text-[var(--text-charcoal)]">
+          <p className="font-medium">
+            This engagement has been superseded by{" "}
+            <Link
+              href={`/admin/engagements/${successorForBanner.id}`}
+              className="font-mono text-[var(--accent-forest)] underline-offset-2 hover:underline"
+            >
+              {successorForBanner.engagementCode}
+            </Link>
+            .
+          </p>
+          <p className="mt-2 text-xs text-[var(--text-slate)]">
+            This record remains available for audit and PDF downloads. New consent flows use the successor engagement.
+          </p>
+        </div>
+      ) : null}
+
+      {engagement.status === EngagementStatus.REVOKED ? (
+        <div className="rounded-xl border border-red-200 bg-red-50/50 px-5 py-4 text-sm text-red-950">
+          <p className="font-medium">This engagement has been revoked.</p>
+          {engagement.revokedAt ? (
+            <p className="mt-1 text-xs text-red-900/85">Recorded {engagement.revokedAt.toLocaleString()}</p>
+          ) : null}
+          {engagement.revokedReason ? (
+            <p className="mt-2 text-xs leading-relaxed text-red-900/90">Reason: {engagement.revokedReason}</p>
+          ) : null}
+        </div>
+      ) : null}
 
       <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
         <CardHeader>
@@ -520,6 +576,57 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
 
       <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
         <CardHeader>
+          <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Version history & lifecycle</CardTitle>
+          <CardDescription>
+            Replacement chain for this client engagement. Prior versions stay immutable and downloadable.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <ul className="space-y-3 text-sm">
+            {versionChain.map((row) => (
+              <li
+                key={row.id}
+                className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-soft)]/70 pb-3 last:border-0"
+              >
+                <div>
+                  <Link
+                    href={`/admin/engagements/${row.id}`}
+                    className={`font-mono text-sm ${row.id === engagement.id ? "font-semibold text-[var(--accent-forest)]" : "text-[var(--text-charcoal)] hover:underline"}`}
+                  >
+                    {row.engagementCode}
+                  </Link>
+                  <span className="ml-2 text-xs text-[var(--text-muted)]">lineage v{row.versionNumber}</span>
+                  <span className="ml-2 rounded-full border border-[var(--border-soft)] bg-white/80 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide">
+                    {statusLabel(row.status)}
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--text-muted)]">
+                  {row.approvedAt ? `Approved ${row.approvedAt.toLocaleDateString()}` : `Created ${row.createdAt.toLocaleDateString()}`}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="h-px w-full bg-[var(--border-soft)]" />
+          <div className="grid gap-8 lg:grid-cols-2">
+            <ReplaceEngagementButton
+              engagementId={engagement.id}
+              disabled={
+                engagement.status !== EngagementStatus.APPROVED || Boolean(engagement.supersededById)
+              }
+            />
+            <RevokeEngagementControl
+              engagementId={engagement.id}
+              disabled={
+                engagement.status === EngagementStatus.REVOKED ||
+                engagement.status === EngagementStatus.SUPERSEDED
+              }
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="border-[var(--border-soft)] bg-white/90 shadow-sm">
+        <CardHeader>
           <CardTitle className="font-serif text-xl text-[var(--text-charcoal)]">Audit timeline</CardTitle>
           <CardDescription className="text-[var(--text-muted)]">
             Primary consent and activity history for this engagement — declarations, emails, OTP, and staff actions.
@@ -534,6 +641,11 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
                   {log.createdAt.toLocaleString()}
                   {log.user?.email ? ` · ${log.user.email}` : null}
                 </p>
+                {log.details != null && typeof log.details === "object" ? (
+                  <pre className="mt-2 max-h-40 overflow-auto rounded-md border border-[var(--border-soft)]/60 bg-[var(--surface-muted)]/30 p-2 font-mono text-[10px] leading-snug text-[var(--text-slate)]">
+                    {JSON.stringify(log.details, null, 2)}
+                  </pre>
+                ) : null}
               </li>
             ))}
             {auditLogs.length === 0 ? (

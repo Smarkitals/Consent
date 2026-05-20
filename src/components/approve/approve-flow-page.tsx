@@ -24,7 +24,12 @@ type FlowPending = { kind: "pending"; doc: EngagementDocumentView };
 
 type FlowState = FlowPending | FlowApproved;
 
-function initialFlow(initial: Exclude<ApprovePortalState, { kind: "invalid" }>): FlowState {
+type ClientPortalReadyState = Exclude<
+  ApprovePortalState,
+  { kind: "invalid" } | { kind: "revoked" } | { kind: "superseded" }
+>;
+
+function initialFlow(initial: ClientPortalReadyState): FlowState {
   if (initial.kind === "pending") return { kind: "pending", doc: initial.doc };
   return {
     kind: "approved",
@@ -48,7 +53,7 @@ export function ApproveFlowPage({
   initial,
 }: {
   rawToken: string;
-  initial: Exclude<ApprovePortalState, { kind: "invalid" }>;
+  initial: ClientPortalReadyState;
 }) {
   const [flow, setFlow] = useState<FlowState>(() => initialFlow(initial));
   const [allDeclarationsAccepted, setAllDeclarationsAccepted] = useState(

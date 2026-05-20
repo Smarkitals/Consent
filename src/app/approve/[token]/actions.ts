@@ -73,6 +73,14 @@ async function findValidToken(rawToken: string) {
       },
     },
   });
+  if (
+    !token ||
+    token.engagement.status === EngagementStatus.REVOKED ||
+    token.engagement.status === EngagementStatus.SUPERSEDED ||
+    token.engagement.status === EngagementStatus.EXPIRED
+  ) {
+    return null;
+  }
   return token;
 }
 

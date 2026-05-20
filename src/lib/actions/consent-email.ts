@@ -269,7 +269,7 @@ async function sendConsentEmailForEngagement(engagementId: string, action: "send
         status:
           engagement.status === EngagementStatus.APPROVED
             ? engagement.status
-            : EngagementStatus.AWAITING_APPROVAL,
+            : EngagementStatus.SENT,
       },
     });
     if (engagement.client.email !== recipient.email) {

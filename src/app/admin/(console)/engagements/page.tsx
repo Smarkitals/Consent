@@ -12,8 +12,11 @@ export const dynamic = "force-dynamic";
 
 const statusLabel: Record<EngagementStatus, string> = {
   DRAFT: "Draft",
-  AWAITING_APPROVAL: "Awaiting approval",
+  SENT: "Sent for consent",
   APPROVED: "Approved",
+  SUPERSEDED: "Superseded",
+  REVOKED: "Revoked",
+  EXPIRED: "Expired",
   REJECTED: "Rejected",
 };
 
