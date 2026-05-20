@@ -1,6 +1,8 @@
 export const FIRM = {
   name: "Smarkitals Strategist LLP",
   tagline: "Income Tax & Compliance Advisory",
+  /** Line below firm name on letter PDFs and agreement letterhead. */
+  engagementSubsystem: "Secure Digital Engagement System",
   email: "consent@smarkitals.in",
   website: "www.smarkitals.in",
 } as const;
@@ -13,4 +15,4 @@ export const PDF_COLORS = {
   border: "#E8E4DC",
 } as const;
 
-export const ACCEPTANCE_METHOD = "Email OTP";
+export const ACCEPTANCE_METHOD = "Email OTP Verification";

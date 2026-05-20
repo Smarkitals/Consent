@@ -5,6 +5,8 @@
 
 export type ConsentEmailTemplateData = {
   variant: "ITR" | "GST";
+  /** Absolute logo URL e.g. https://example.com/logo.png */
+  logoUrl: string;
   clientName: string;
   serviceName: string;
   financialYear: string;
@@ -31,6 +33,14 @@ const CONSENT_EMAIL_HTML_ITR = `<!DOCTYPE html>
     <tr>
       <td align="center" style="padding:32px 16px;">
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;">
+          <tr>
+            <td align="center" style="padding:0 0 24px;">
+              <img src="{{logoUrl}}" width="180" alt="Smarkitals Strategist LLP" style="display:block;margin:0 auto;max-width:180px;height:auto;border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;" />
+              <p style="margin:16px 0 0;font-size:10px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#1F4D3F;font-family:Arial,Helvetica,sans-serif;">Smarkitals Strategist LLP</p>
+              <p style="margin:4px 0 0;font-size:11px;line-height:1.4;color:#5F6368;font-family:Arial,Helvetica,sans-serif;">Secure Digital Engagement System</p>
+              <div style="margin:14px auto 0;width:160px;height:1px;background-color:#E8E5DF;font-size:0;line-height:0;">&nbsp;</div>
+            </td>
+          </tr>
           <tr>
             <td align="center" style="padding:0 0 20px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
@@ -106,6 +116,14 @@ const CONSENT_EMAIL_HTML_GST = `<!DOCTYPE html>
     <tr>
       <td align="center" style="padding:32px 16px;">
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;">
+          <tr>
+            <td align="center" style="padding:0 0 24px;">
+              <img src="{{logoUrl}}" width="180" alt="Smarkitals Strategist LLP" style="display:block;margin:0 auto;max-width:180px;height:auto;border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;" />
+              <p style="margin:16px 0 0;font-size:10px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#1F4D3F;font-family:Arial,Helvetica,sans-serif;">Smarkitals Strategist LLP</p>
+              <p style="margin:4px 0 0;font-size:11px;line-height:1.4;color:#5F6368;font-family:Arial,Helvetica,sans-serif;">Secure Digital Engagement System</p>
+              <div style="margin:14px auto 0;width:160px;height:1px;background-color:#E8E5DF;font-size:0;line-height:0;">&nbsp;</div>
+            </td>
+          </tr>
           <tr>
             <td align="center" style="padding:0 0 20px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
@@ -184,6 +202,7 @@ function escapeAttr(value: string) {
 
 function replacePlaceholders(template: string, data: ConsentEmailTemplateData) {
   const safe: Record<string, string> = {
+    logoUrl: escapeAttr(data.logoUrl),
     clientName: escapeHtml(data.clientName),
     serviceName: escapeHtml(data.serviceName),
     financialYear: escapeHtml(data.financialYear),

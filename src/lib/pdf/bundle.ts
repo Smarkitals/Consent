@@ -67,6 +67,8 @@ export type PdfEngagementBundle = {
     email: string;
     pan: string | null;
   };
+  /** Business / trading name when set (e.g. GST), else same as client.name */
+  clientDisplayName: string;
   serviceName: string;
   documentTitle: string;
   periodLabel: string;
@@ -143,6 +145,8 @@ function buildBundle(
       email: engagement.client.email,
       pan: engagement.client.pan,
     },
+    clientDisplayName:
+      engagement.businessName?.trim() || engagement.client.name,
     serviceName: cert?.serviceName ?? getEngagementShortLabel(meta),
     documentTitle: getEngagementLetterDocumentTitle(meta),
     periodLabel: getEngagementPeriodLabel(meta),

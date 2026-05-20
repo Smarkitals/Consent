@@ -90,7 +90,6 @@ export function ApproveFlowPage({
         {flow.kind === "pending" ? (
           <>
             <ApproveMandatoryDeclarationsSection
-              rawToken={rawToken}
               doc={flow.doc}
               readOnly={false}
               onAllAcceptedChange={setAllDeclarationsAccepted}
@@ -105,7 +104,6 @@ export function ApproveFlowPage({
         ) : (
           <>
             <ApproveMandatoryDeclarationsSection
-              rawToken={rawToken}
               doc={flow.doc}
               readOnly
               onAllAcceptedChange={() => {}}

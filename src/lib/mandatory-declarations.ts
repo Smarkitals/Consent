@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 export type DeclarationSetKind = "ITR" | "GST";
 
 const ITR_DECLARATIONS = [
@@ -71,4 +73,48 @@ export function allDeclarationsAccepted(
 ): boolean {
   const set = getDeclarationsForKind(kind);
   return set.every((d) => records.some((r) => r.declarationKey === d.key && r.accepted));
+}
+
+/** Persists all mandatory declarations as accepted when OTP verification completes (single transaction). */
+export async function upsertMandatoryDeclarationsForOtpVerification(
+  tx: Prisma.TransactionClient,
+  params: {
+    engagementId: string;
+    clientId: string;
+    kind: DeclarationSetKind;
+    acceptedAt: Date;
+    ipAddress: string | null;
+    userAgent: string | null;
+  }
+) {
+  const { engagementId, clientId, kind, acceptedAt, ipAddress, userAgent } = params;
+  const declarations = getDeclarationsForKind(kind);
+
+  for (const decl of declarations) {
+    await tx.mandatoryDeclarationAcceptance.upsert({
+      where: {
+        engagementId_declarationKey: {
+          engagementId,
+          declarationKey: decl.key,
+        },
+      },
+      create: {
+        engagementId,
+        clientId,
+        declarationKey: decl.key,
+        declarationText: decl.text,
+        accepted: true,
+        acceptedAt,
+        ipAddress: ipAddress ?? undefined,
+        userAgent: userAgent ?? undefined,
+      },
+      update: {
+        accepted: true,
+        acceptedAt,
+        declarationText: decl.text,
+        ipAddress: ipAddress ?? undefined,
+        userAgent: userAgent ?? undefined,
+      },
+    });
+  }
 }

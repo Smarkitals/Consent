@@ -13,9 +13,9 @@ import { headers } from "next/headers";
 import { hashApprovalToken } from "@/lib/token-hash";
 import { resolveConsentRecipient } from "@/lib/consent-recipient";
 import {
-  allDeclarationsAccepted,
   getDeclarationsForKind,
   resolveDeclarationKind,
+  upsertMandatoryDeclarationsForOtpVerification,
 } from "@/lib/mandatory-declarations";
 import { finalizeEngagementAgreementOnAcceptance } from "@/lib/engagement-agreement";
 import { generateSixDigitOtp } from "@/lib/otp/generate";
@@ -76,26 +76,6 @@ async function findValidToken(rawToken: string) {
   return token;
 }
 
-async function requireAllDeclarations(engagementId: string) {
-  const engagement = await prisma.itrEngagement.findUnique({
-    where: { id: engagementId },
-    select: {
-      engagementKind: true,
-      agreementTemplate: { select: { templateType: true } },
-    },
-  });
-  if (!engagement) return false;
-  const kind = resolveDeclarationKind({
-    engagementKind: engagement.engagementKind,
-    templateType: engagement.agreementTemplate?.templateType,
-  });
-  const records = await prisma.mandatoryDeclarationAcceptance.findMany({
-    where: { engagementId },
-    select: { declarationKey: true, accepted: true },
-  });
-  return allDeclarationsAccepted(records, kind);
-}
-
 async function expireOpenOtpLogs(engagementId: string) {
   await prisma.emailOtpLog.updateMany({
     where: {
@@ -121,14 +101,6 @@ export async function requestClientOtpAction(rawToken: string) {
   if (!token) return { ok: false as const, error: "Invalid or expired approval link." };
   if (token.engagement.approvalLocked) {
     return { ok: false as const, error: "This engagement is already approved." };
-  }
-
-  const declarationsOk = await requireAllDeclarations(token.engagementId);
-  if (!declarationsOk) {
-    return {
-      ok: false as const,
-      error: "Please accept all mandatory declarations before requesting a verification code.",
-    };
   }
 
   const recipient = resolveConsentRecipient(token.engagement);
@@ -251,14 +223,6 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
     return { ok: false as const, error: "This engagement is already approved." };
   }
 
-  const declarationsOk = await requireAllDeclarations(token.engagementId);
-  if (!declarationsOk) {
-    return {
-      ok: false as const,
-      error: "All mandatory declarations must be accepted before verifying the code.",
-    };
-  }
-
   const normalizedOtp = otp.replace(/\D/g, "").trim();
   if (normalizedOtp.length !== 6) {
     return { ok: false as const, error: "Enter the 6-digit verification code from your email." };
@@ -328,52 +292,24 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
 
   const verificationCode = await uniqueVerificationCode();
   const approvedAt = new Date();
-  const declarationRecords = await prisma.mandatoryDeclarationAcceptance.findMany({
-    where: { engagementId: token.engagementId },
-  });
-
   const recipient = resolveConsentRecipient(token.engagement);
   const clientEmail = "error" in recipient ? token.engagement.client.email : recipient.email;
   const eng = token.engagement;
-
-  const certificateData = {
-    approvedAt: approvedAt.toISOString(),
-    verificationCode,
-    engagementId: token.engagementId,
-    engagementCode: eng.engagementCode,
-    clientId: eng.clientId,
-    clientCode: eng.client.clientCode,
-    clientName: eng.client.name,
-    clientPan: eng.client.pan,
-    assessmentYear: eng.assessmentYear,
-    financialYear: resolveFinancialYear(eng as Parameters<typeof resolveFinancialYear>[0]),
-    taxRegime: resolveTaxRegime(eng as Parameters<typeof resolveTaxRegime>[0]),
-    serviceName: resolveServiceName(eng as Parameters<typeof resolveServiceName>[0]),
-    itrType: eng.itrType,
-    documentVersion: eng.documentVersion,
-    templateVersion: eng.templateVersion,
-    otpChannel: "email" as const,
-    maskedEmail: maskEmail(clientEmail),
-    otpVerifiedAt: approvedAt.toISOString(),
-    consentRecordedAt: approvedAt.toISOString(),
-    approvalIpAddress: ctx.ipAddress,
-    approvalUserAgent: ctx.userAgent,
-    declarations: declarationRecords.map((d) => ({
-      key: d.declarationKey,
-      text: d.declarationText,
-      accepted: d.accepted,
-      acceptedAt: d.acceptedAt?.toISOString() ?? null,
-    })),
-    mandatoryDeclarationCount: getDeclarationsForKind(
-      resolveDeclarationKind({
-        engagementKind: eng.engagementKind,
-        templateType: eng.agreementTemplate?.templateType,
-      })
-    ).length,
-    emailOtpLogId: latest.id,
-  };
+  const declarationKind = resolveDeclarationKind({
+    engagementKind: eng.engagementKind,
+    templateType: eng.agreementTemplate?.templateType,
+  });
 
   await prisma.$transaction(async (tx) => {
+    await upsertMandatoryDeclarationsForOtpVerification(tx, {
+      engagementId: token.engagementId,
+      clientId: eng.clientId,
+      kind: declarationKind,
+      acceptedAt: approvedAt,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+    });
+
     await tx.emailOtpLog.update({
       where: { id: latest.id },
       data: {
@@ -386,6 +322,43 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
       where: { id: token.id },
       data: { usedAt: approvedAt, inviteCipherText: null },
     });
+
+    const declarationRecords = await tx.mandatoryDeclarationAcceptance.findMany({
+      where: { engagementId: token.engagementId },
+    });
+
+    const certificateData = {
+      approvedAt: approvedAt.toISOString(),
+      verificationCode,
+      engagementId: token.engagementId,
+      engagementCode: eng.engagementCode,
+      clientId: eng.clientId,
+      clientCode: eng.client.clientCode,
+      clientName: eng.client.name,
+      clientPan: eng.client.pan,
+      assessmentYear: eng.assessmentYear,
+      financialYear: resolveFinancialYear(eng as Parameters<typeof resolveFinancialYear>[0]),
+      taxRegime: resolveTaxRegime(eng as Parameters<typeof resolveTaxRegime>[0]),
+      serviceName: resolveServiceName(eng as Parameters<typeof resolveServiceName>[0]),
+      itrType: eng.itrType,
+      documentVersion: eng.documentVersion,
+      templateVersion: eng.templateVersion,
+      otpChannel: "email" as const,
+      maskedEmail: maskEmail(clientEmail),
+      otpVerifiedAt: approvedAt.toISOString(),
+      consentRecordedAt: approvedAt.toISOString(),
+      approvalIpAddress: ctx.ipAddress,
+      approvalUserAgent: ctx.userAgent,
+      declarations: declarationRecords.map((d) => ({
+        key: d.declarationKey,
+        text: d.declarationText,
+        accepted: d.accepted,
+        acceptedAt: d.acceptedAt?.toISOString() ?? null,
+      })),
+      mandatoryDeclarationCount: getDeclarationsForKind(declarationKind).length,
+      emailOtpLogId: latest.id,
+    };
+
     await tx.itrEngagement.update({
       where: { id: token.engagementId },
       data: {
@@ -399,6 +372,18 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
       },
     });
   });
+
+  for (const d of getDeclarationsForKind(declarationKind)) {
+    await writeAuditLog(
+      {
+        entityType: "ItrEngagement",
+        entityId: token.engagementId,
+        action: "CLIENT_DECLARATION_ACCEPTED",
+        details: { declarationKey: d.key, declarationSet: declarationKind },
+      },
+      { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
+    );
+  }
 
   await finalizeEngagementAgreementOnAcceptance(token.engagementId, approvedAt);
 

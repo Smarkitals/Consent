@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSupabaseAuthUser } from "@/lib/auth/admin-session";
 import { devLog } from "@/lib/dev-log";
+import { FirmLogo } from "@/components/branding/firm-logo";
 import { LoginForm } from "./login-form";
 
 export const metadata = {
@@ -26,10 +27,11 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--surface-ivory)] px-4 py-14">
       <div className="mb-10 max-w-md text-center">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-forest)]">
-          Smarkitals Strategist LLP
-        </p>
-        <h1 className="mt-3 font-serif text-3xl font-medium tracking-tight text-[var(--text-charcoal)]">
+        <div className="flex justify-center">
+          <FirmLogo maxWidth={180} />
+        </div>
+        <div className="mx-auto mt-8 h-px max-w-[200px] bg-[var(--border-soft)]" aria-hidden />
+        <h1 className="mt-8 font-serif text-3xl font-medium tracking-tight text-[var(--text-charcoal)]">
           Consent console
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">

@@ -7,6 +7,8 @@ import type { AgreementTemplateRecord, PlaceholderValues } from "@/lib/agreement
 
 export function EngagementTemplatePanel({
   engagementId,
+  engagementCode,
+  displayClientName,
   template,
   client,
   initialValues,
@@ -14,6 +16,8 @@ export function EngagementTemplatePanel({
   allowedKeys,
 }: {
   engagementId: string;
+  engagementCode: string;
+  displayClientName: string;
   template: AgreementTemplateRecord;
   client: { name: string; email: string; phone: string | null; pan: string | null };
   initialValues: PlaceholderValues;
@@ -29,6 +33,7 @@ export function EngagementTemplatePanel({
       initialValues={initialValues}
       allowedKeys={allowedKeys}
       locked={locked}
+      executionPreview={{ engagementCode, displayClientName }}
       submitLabel="Save rendered agreement"
       onSubmit={async (values) => {
         const res = await updateEngagementAgreementAction(engagementId, values);

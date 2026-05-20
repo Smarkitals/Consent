@@ -3,6 +3,7 @@ import {
   renderConsentEmailTemplate,
   type ConsentEmailTemplateData,
 } from "@/lib/email/templates/consent-email";
+import { getSiteUrl } from "@/lib/site-url";
 
 /** Verified sender for client consent invitations. */
 export const CONSENT_EMAIL_FROM = "Smarkitals Consent <consent@smarkitals.in>";
@@ -57,6 +58,7 @@ function toTemplateData(params: SendConsentEmailParams): ConsentEmailTemplateDat
   const variant = params.variant ?? "ITR";
   return {
     variant,
+    logoUrl: `${getSiteUrl()}/logo.png`,
     clientName: params.clientName,
     serviceName: params.serviceName,
     financialYear: params.financialYear,

@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";
 import { hashApprovalToken } from "@/lib/token-hash";
 import {
@@ -105,18 +104,6 @@ export async function setMandatoryDeclarationAction(
     },
   });
 
-  if (accepted) {
-    await writeAuditLog(
-      {
-        entityType: "ItrEngagement",
-        entityId: token.engagementId,
-        action: "CLIENT_DECLARATION_ACCEPTED",
-        details: { declarationKey: decl.key, declarationSet: kind },
-      },
-      { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
-    );
-  }
-
   const records = await prisma.mandatoryDeclarationAcceptance.findMany({
     where: { engagementId: token.engagementId },
     select: { declarationKey: true, accepted: true },
@@ -129,6 +116,7 @@ export async function setMandatoryDeclarationAction(
   };
 }
 
+/** @deprecated Client consent flow records declarations at OTP verification only. */
 export async function acceptAllMandatoryDeclarationsAction(rawToken: string) {
   const ctx = requestMeta();
   const token = await findValidToken(rawToken);
@@ -142,16 +130,6 @@ export async function acceptAllMandatoryDeclarationsAction(rawToken: string) {
   const now = new Date();
 
   for (const decl of declarations) {
-    const existing = await prisma.mandatoryDeclarationAcceptance.findUnique({
-      where: {
-        engagementId_declarationKey: {
-          engagementId: token.engagementId,
-          declarationKey: decl.key,
-        },
-      },
-      select: { accepted: true },
-    });
-
     await prisma.mandatoryDeclarationAcceptance.upsert({
       where: {
         engagementId_declarationKey: {
@@ -177,18 +155,6 @@ export async function acceptAllMandatoryDeclarationsAction(rawToken: string) {
         userAgent: ctx.userAgent ?? undefined,
       },
     });
-
-    if (!existing?.accepted) {
-      await writeAuditLog(
-        {
-          entityType: "ItrEngagement",
-          entityId: token.engagementId,
-          action: "CLIENT_DECLARATION_ACCEPTED",
-          details: { declarationKey: decl.key, declarationSet: kind },
-        },
-        { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }
-      );
-    }
   }
 
   const records = await prisma.mandatoryDeclarationAcceptance.findMany({

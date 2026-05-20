@@ -174,6 +174,10 @@ export function CreateEngagementWizard({
         client={clientForForm}
         allowedKeys={allowedKeys}
         submitLabel="Create engagement"
+        executionPreview={{
+          engagementCode: "(Assigned when engagement is created)",
+          displayClientName: clientForForm.name,
+        }}
         onSubmit={async (values: PlaceholderValues) => {
           setError(null);
           const res = await createEngagementAction({

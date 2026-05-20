@@ -1,6 +1,7 @@
-import { Text, View, StyleSheet } from "@react-pdf/renderer";
+import { Text, View, StyleSheet, Image } from "@react-pdf/renderer";
 import { FIRM, PDF_COLORS } from "@/lib/pdf/constants";
 import { formatPdfDateTime } from "@/lib/pdf/format";
+import { getPdfLogoDataUri } from "@/lib/pdf/logo-data";
 
 export const baseStyles = StyleSheet.create({
   page: {
@@ -69,6 +70,16 @@ export const baseStyles = StyleSheet.create({
     paddingTop: 8,
     textAlign: "center",
   },
+  /** Subtle agreement watermark above footer */
+  digitalWatermark: {
+    position: "absolute",
+    bottom: 44,
+    left: 48,
+    right: 48,
+    fontSize: 7,
+    color: "#B8B4A8",
+    textAlign: "center",
+  },
   certificateBox: {
     marginTop: 12,
     padding: 14,
@@ -86,6 +97,70 @@ export function PdfHeader({ subtitle }: { subtitle?: string }) {
       {subtitle ? (
         <Text style={{ fontSize: 8, color: PDF_COLORS.muted, marginTop: 4 }}>{subtitle}</Text>
       ) : null}
+    </View>
+  );
+}
+
+/** Centered logo, firm name, subsystem line, and optional document subtitle — for agreement & certificate PDFs. */
+export function PdfBrandedLetterhead({ documentSubtitle }: { documentSubtitle?: string }) {
+  const uri = getPdfLogoDataUri();
+
+  return (
+    <View style={{ alignItems: "center", width: "100%", marginBottom: 2 }}>
+      {uri ? (
+        // PDF output; @react-pdf Image has no alt prop (not HTML img).
+        // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf/Image
+        <Image
+          src={uri}
+          style={{
+            width: 180,
+            maxHeight: 72,
+            marginBottom: 16,
+            objectFit: "contain",
+          }}
+        />
+      ) : null}
+      <Text
+        style={{
+          fontSize: 11,
+          fontFamily: "Helvetica-Bold",
+          color: PDF_COLORS.forest,
+          textAlign: "center",
+          marginBottom: 3,
+        }}
+      >
+        {FIRM.name}
+      </Text>
+      <Text
+        style={{
+          fontSize: 8,
+          color: PDF_COLORS.muted,
+          textAlign: "center",
+          marginBottom: documentSubtitle ? 6 : 8,
+        }}
+      >
+        {FIRM.engagementSubsystem}
+      </Text>
+      {documentSubtitle ? (
+        <Text
+          style={{
+            fontSize: 8,
+            color: PDF_COLORS.muted,
+            textAlign: "center",
+            marginBottom: 8,
+          }}
+        >
+          {documentSubtitle}
+        </Text>
+      ) : null}
+      <View
+        style={{
+          width: "42%",
+          borderBottomWidth: 1,
+          borderBottomColor: PDF_COLORS.border,
+          marginBottom: 14,
+        }}
+      />
     </View>
   );
 }

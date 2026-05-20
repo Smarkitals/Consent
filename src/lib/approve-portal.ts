@@ -1,3 +1,4 @@
+import { ApprovalStatus } from "@prisma/client";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { hashApprovalToken } from "@/lib/token-hash";
@@ -17,6 +18,7 @@ import {
   formatAcceptanceDate,
   resolveEngagementKind,
 } from "@/lib/engagement-agreement";
+import { parseApprovalCertificateIp } from "@/lib/agreement-execution-appendix";
 import { writeAuditLog, headersToAuditContext } from "@/lib/audit";
 
 export type FilingSummaryView = {
@@ -68,6 +70,9 @@ export type EngagementDocumentView = {
   periodLabel: string;
   documentTitle: string;
   businessName: string | null;
+  engagementCode: string;
+  /** Present only after OTP / approval; drives execution appendix on the portal. */
+  electronicAcceptance: { atIso: string; ipAddress: string | null; email: string | null } | null;
 };
 
 export type ApprovePortalState =
@@ -145,6 +150,11 @@ function buildDocumentView(e: {
     accepted: boolean;
     acceptedAt: Date | null;
   }[];
+  engagementCode: string;
+  approvalLocked?: boolean;
+  approvalStatus?: string;
+  approvedAt?: Date | null;
+  approvalCertificateData?: unknown;
 }): EngagementDocumentView {
   const fs = e.filingSummary;
   const filingType = e.filingType?.trim() || e.itrType?.trim() || fs?.regime?.trim() || null;
@@ -160,6 +170,18 @@ function buildDocumentView(e: {
     (e as { placeholderValues?: unknown }).placeholderValues ?? null
   );
   const businessName = e.businessName?.trim() || placeholders?.BUSINESS_NAME?.trim() || null;
+
+  const approved =
+    Boolean(e.approvalLocked) && e.approvalStatus === ApprovalStatus.APPROVED && e.approvedAt;
+
+  const electronicAcceptance =
+    approved && e.approvedAt
+      ? {
+          atIso: e.approvedAt.toISOString(),
+          ipAddress: parseApprovalCertificateIp(e.approvalCertificateData),
+          email: (e.consentEmail ?? e.client.email)?.trim() || null,
+        }
+      : null;
 
   const meta = engagementMetaFrom({
     engagementKind: e.engagementKind,
@@ -214,6 +236,8 @@ function buildDocumentView(e: {
     periodLabel: getEngagementPeriodLabel(meta),
     documentTitle: getEngagementLetterDocumentTitle(meta),
     businessName,
+    engagementCode: e.engagementCode,
+    electronicAcceptance,
   };
 }
 

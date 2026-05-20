@@ -1,7 +1,7 @@
 import type { AgreementTemplate, Client, ItrEngagement } from "@prisma/client";
 import type { StaffProfile } from "@/lib/auth/admin-session";
 import type { ConsentEmailTemplateData } from "@/lib/email/templates/consent-email";
-import { deriveFinancialYear } from "@/lib/agreement-template/engine";
+import { deriveFinancialYear, normalizePlaceholderValues } from "@/lib/agreement-template/engine";
 import { resolveEngagementKind } from "@/lib/engagement-agreement";
 import { resolveEmployeeIdentity } from "@/lib/employee-identity";
 import {
@@ -9,7 +9,7 @@ import {
   getEngagementEmailPeriod,
   getEngagementShortLabel,
 } from "@/lib/engagement-meta";
-import { normalizePlaceholderValues } from "@/lib/agreement-template/engine";
+import { getSiteUrl } from "@/lib/site-url";
 
 const CONSENT_CONTACT_PHONE = "+91-9773946072";
 
@@ -79,6 +79,7 @@ export function buildConsentEmailTemplateData(
 
   return {
     variant: isGst ? "GST" : "ITR",
+    logoUrl: `${getSiteUrl()}/logo.png`,
     clientName: resolveConsentEmailClientName(engagement),
     serviceName: getEngagementShortLabel(meta),
     financialYear: isGst ? "" : resolveFinancialYear(engagement),

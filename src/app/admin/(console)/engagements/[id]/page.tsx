@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { EngagementStatus } from "@prisma/client";
+import { ApprovalStatus, EngagementStatus } from "@prisma/client";
 import { decryptInviteToken } from "@/lib/invite-cipher";
 import { getSiteUrl } from "@/lib/site-url";
 import { getActiveTemplate, getTemplateById } from "@/lib/agreement-template/db";
@@ -25,6 +25,10 @@ import { EngagementTemplatePanel } from "./engagement-template-panel";
 import { EngagementDownloadButtons } from "@/components/admin/engagement-download-buttons";
 import { isConsentPublishReady } from "@/lib/consent-readiness";
 import { CopyLinkButton } from "@/components/copy-link-button";
+import {
+  buildAgreementExecutionAppendixPlain,
+  parseApprovalCertificateIp,
+} from "@/lib/agreement-execution-appendix";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +84,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
     filingSummary: fs,
   });
   const displayEmail = engagement.consentEmail ?? engagement.client.email;
+  const displayClientName = engagement.businessName?.trim() || engagement.client.name;
   const initial: FilingSummaryDraft = {
     regime: fs?.regime ?? engagement.taxRegime ?? "",
     grossTotalIncome: fs?.grossTotalIncome?.toString() ?? "",
@@ -135,8 +140,23 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
   const allDeclarationsAccepted = declarationStatus.every((d) => d.accepted);
 
   const latestOtp = engagement.emailOtpLogs[0] ?? null;
-  const renderedLetter =
+  const renderedLetterRaw =
     engagement.renderedEngagementLetter?.trim() || engagement.engagementLetterText?.trim() || null;
+  const executionAppendix = buildAgreementExecutionAppendixPlain({
+    displayClientName,
+    engagementCode: engagement.engagementCode,
+    electronicAcceptance:
+      engagement.approvalLocked &&
+      engagement.approvalStatus === ApprovalStatus.APPROVED &&
+      engagement.approvedAt
+        ? {
+            acceptedAt: engagement.approvedAt,
+            ipAddress: parseApprovalCertificateIp(engagement.approvalCertificateData),
+            clientEmail: displayEmail ?? null,
+          }
+        : null,
+  });
+  const renderedLetter = renderedLetterRaw ? `${renderedLetterRaw}\n${executionAppendix}` : null;
 
   return (
     <div className="space-y-8">
@@ -429,6 +449,8 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
           </div>
           <EngagementTemplatePanel
             engagementId={engagement.id}
+            engagementCode={engagement.engagementCode}
+            displayClientName={displayClientName}
             template={template}
             client={engagement.client}
             initialValues={placeholderValues}

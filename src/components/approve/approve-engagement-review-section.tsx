@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EngagementDocumentView } from "@/lib/approve-portal";
+import { buildAgreementExecutionAppendixPlain } from "@/lib/agreement-execution-appendix";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_ENGAGEMENT_LETTER =
@@ -60,7 +61,25 @@ export function ApproveEngagementReviewSection({
     ].filter(([, v]) => v !== null && v !== undefined && String(v).length > 0) as [string, string][];
   }, [doc.filingSummary]);
 
-  const letter = doc.engagementLetterText?.trim() || DEFAULT_ENGAGEMENT_LETTER;
+  const displayName = doc.businessName?.trim() || doc.clientName;
+  const baseEngagementLetter =
+    doc.renderedEngagementLetter?.trim() ||
+    doc.engagementLetterText?.trim() ||
+    DEFAULT_ENGAGEMENT_LETTER;
+  const letter = useMemo(() => {
+    const appendix = buildAgreementExecutionAppendixPlain({
+      displayClientName: displayName,
+      engagementCode: doc.engagementCode,
+      electronicAcceptance: doc.electronicAcceptance
+        ? {
+            acceptedAt: doc.electronicAcceptance.atIso,
+            ipAddress: doc.electronicAcceptance.ipAddress,
+            clientEmail: doc.electronicAcceptance.email,
+          }
+        : null,
+    });
+    return `${baseEngagementLetter}\n${appendix}`;
+  }, [baseEngagementLetter, displayName, doc.engagementCode, doc.electronicAcceptance]);
   const important = doc.importantDeclarationsText?.trim() || DEFAULT_IMPORTANT_DECLARATIONS;
   const risk = doc.riskDeclarationText?.trim() || "—";
   const clauses = doc.consentClausesText?.trim() || doc.clientAuthorizationText?.trim() || "—";

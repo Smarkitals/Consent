@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "@/components/sign-out-button";
+import { FirmLogo, FirmLogoNav } from "@/components/branding/firm-logo";
 
 type NavItem = {
   href: string;
@@ -43,10 +44,9 @@ export function AdminShell({
       <div className="flex">
         <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-[var(--border-soft)] bg-[var(--surface-ivory)] md:flex">
           <div className="px-6 py-8">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--accent-forest)]">
-              Strategist LLP
-            </p>
-            <h2 className="mt-2 font-serif text-lg font-medium text-[var(--text-charcoal)]">Consent console</h2>
+            <FirmLogo maxWidth={140} showLabel={false} tagline={null} className="px-1" />
+            <div className="my-5 h-px w-full bg-[var(--border-soft)]" aria-hidden />
+            <h2 className="font-serif text-lg font-medium text-[var(--text-charcoal)]">Consent console</h2>
             <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">Income tax return — client consent</p>
           </div>
           <nav className="flex flex-1 flex-col gap-0.5 px-3">
@@ -82,7 +82,7 @@ export function AdminShell({
           <header className="sticky top-0 z-30 border-b border-[var(--border-soft)] bg-[var(--surface-ivory)]/95 backdrop-blur">
             <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-10">
               <div className="min-w-0 md:hidden">
-                <span className="font-serif text-base font-medium text-[var(--text-charcoal)]">Smarkitals</span>
+                <FirmLogoNav />
               </div>
               <div className="hidden min-w-0 md:block">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-forest)]">

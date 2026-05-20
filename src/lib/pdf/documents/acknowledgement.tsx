@@ -2,7 +2,12 @@ import { Document, Page, Text, View } from "@react-pdf/renderer";
 import type { PdfEngagementBundle } from "@/lib/pdf/bundle";
 import { FIRM } from "@/lib/pdf/constants";
 import { formatPdfDateTime } from "@/lib/pdf/format";
-import { baseStyles, MetaRow, PdfFooter, PdfHeader } from "@/lib/pdf/primitives";
+import {
+  baseStyles,
+  MetaRow,
+  PdfBrandedLetterhead,
+  PdfFooter,
+} from "@/lib/pdf/primitives";
 
 export function AcknowledgementPdfDocument({
   bundle,
@@ -20,8 +25,10 @@ export function AcknowledgementPdfDocument({
   return (
     <Document title={`Consent Certificate — ${bundle.engagement.engagementCode}`}>
       <Page size="A4" style={baseStyles.page}>
-        <PdfHeader subtitle="Consent Acknowledgement Certificate" />
-        <Text style={baseStyles.docTitle}>Consent Acknowledgement Certificate</Text>
+        <PdfBrandedLetterhead />
+        <Text style={{ ...baseStyles.docTitle, marginTop: 4, textAlign: "center" }}>
+          Consent Acknowledgement Certificate
+        </Text>
 
         <Text style={{ fontSize: 9, marginBottom: 12, lineHeight: 1.5 }}>
           This certificate confirms that {bundle.client.name} has provided informed digital consent for

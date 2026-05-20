@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { EngagementDocumentView } from "@/lib/approve-portal";
+import { buildAgreementExecutionAppendixPlain } from "@/lib/agreement-execution-appendix";
 import { cn } from "@/lib/utils";
 
 export function ApproveEngagementLetterSection({
@@ -29,10 +30,26 @@ export function ApproveEngagementLetterSection({
     return () => observer.disconnect();
   }, []);
 
-  const letter =
+  const displayName = doc.businessName?.trim() || doc.clientName;
+  const baseLetter =
     doc.renderedEngagementLetter?.trim() ||
     doc.engagementLetterText?.trim() ||
     "Engagement letter is not available for this record. Please contact your advisor.";
+
+  const letter = useMemo(() => {
+    const appendix = buildAgreementExecutionAppendixPlain({
+      displayClientName: displayName,
+      engagementCode: doc.engagementCode,
+      electronicAcceptance: doc.electronicAcceptance
+        ? {
+            acceptedAt: doc.electronicAcceptance.atIso,
+            ipAddress: doc.electronicAcceptance.ipAddress,
+            clientEmail: doc.electronicAcceptance.email,
+          }
+        : null,
+    });
+    return `${baseLetter}\n${appendix}`;
+  }, [baseLetter, displayName, doc.engagementCode, doc.electronicAcceptance]);
 
   return (
     <section

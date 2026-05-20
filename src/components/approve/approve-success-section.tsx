@@ -1,16 +1,52 @@
 "use client";
 
+import { useState } from "react";
 import { Download } from "lucide-react";
 import type { EngagementDocumentView } from "@/lib/approve-portal";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { cn } from "@/lib/utils";
 
 const primaryLink = cn(
-  "inline-flex min-h-[2.75rem] w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent-forest)] px-6 text-sm font-semibold text-[var(--surface-ivory)] shadow-sm transition hover:bg-[#234228] sm:w-auto"
+  "inline-flex min-h-[2.75rem] w-full cursor-pointer items-center justify-center gap-2 rounded-lg border-0 bg-[var(--accent-forest)] px-6 text-sm font-semibold text-[var(--surface-ivory)] shadow-sm transition hover:bg-[#234228] disabled:pointer-events-none disabled:opacity-60 sm:w-auto"
 );
 
 const secondaryLink = cn(
-  "inline-flex min-h-[2.75rem] w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-soft)] bg-white px-6 text-sm font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--surface-muted)] sm:w-auto"
+  "inline-flex min-h-[2.75rem] w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[var(--border-soft)] bg-white px-6 text-sm font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--surface-muted)] disabled:pointer-events-none disabled:opacity-60 sm:w-auto"
 );
+
+type DownloadKey = "agreement" | "acknowledgement";
+
+function parseFilename(contentDisposition: string | null, fallback: string) {
+  if (!contentDisposition) return fallback;
+  const quoted = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (quoted?.[1]) return decodeURIComponent(quoted[1].trim());
+  const plain = contentDisposition.match(/filename="([^"]+)"/i);
+  if (plain?.[1]) return plain[1].trim();
+  const loose = contentDisposition.match(/filename=([^;\s]+)/i);
+  if (loose?.[1]) return loose[1].replace(/"/g, "").trim();
+  return fallback;
+}
+
+async function downloadPdf(url: string, fallbackName: string) {
+  const res = await fetch(url, { credentials: "same-origin" });
+  if (!res.ok) throw new Error("Download failed.");
+  const blob = await res.blob();
+  const filename = parseFilename(res.headers.get("Content-Disposition"), fallbackName);
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = filename;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+type DownloadBusy = Record<DownloadKey, boolean>;
 
 export function ApproveSuccessSection({
   rawToken,
@@ -25,6 +61,26 @@ export function ApproveSuccessSection({
   approvedAt: string;
   approvedDocumentVersion: number;
 }) {
+  const [busy, setBusy] = useState<DownloadBusy>({ agreement: false, acknowledgement: false });
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const base = `/approve/${rawToken}/download`;
+
+  async function onDownload(key: DownloadKey) {
+    if (busy[key]) return;
+    setDownloadError(null);
+    setBusy((b) => ({ ...b, [key]: true }));
+    const path = key === "agreement" ? `${base}/agreement` : `${base}/acknowledgement`;
+    const fallback = key === "agreement" ? "signed-agreement.pdf" : "acknowledgement.pdf";
+    try {
+      await downloadPdf(path, fallback);
+    } catch {
+      setDownloadError("Download could not be started. Please try again.");
+    } finally {
+      setBusy((b) => ({ ...b, [key]: false }));
+    }
+  }
+
   return (
     <section
       id="consent-success"
@@ -66,15 +122,49 @@ export function ApproveSuccessSection({
           where applicable. Please download and retain the documents below for your records.
         </p>
 
+        {downloadError ? (
+          <p className="mt-4 rounded-lg border border-red-200 bg-red-50/90 px-3 py-2 text-sm text-red-900" role="alert">
+            {downloadError}
+          </p>
+        ) : null}
+
         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <a href={`/approve/${rawToken}/download/agreement`} className={primaryLink} download>
-            <Download className="h-4 w-4" />
-            Download Signed Agreement
-          </a>
-          <a href={`/approve/${rawToken}/download/acknowledgement`} className={secondaryLink} download>
-            <Download className="h-4 w-4 text-[var(--accent-forest)]" />
-            Download Acknowledgement Certificate
-          </a>
+          <button
+            type="button"
+            className={primaryLink}
+            disabled={busy.agreement}
+            onClick={() => void onDownload("agreement")}
+          >
+            {busy.agreement ? (
+              <>
+                <LoadingSpinner size="sm" label="Preparing agreement" />
+                Preparing...
+              </>
+            ) : (
+              <>
+                <Download className="h-4 w-4" />
+                Download Signed Agreement
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            className={secondaryLink}
+            disabled={busy.acknowledgement}
+            onClick={() => void onDownload("acknowledgement")}
+          >
+            {busy.acknowledgement ? (
+              <>
+                <LoadingSpinner className="text-[var(--accent-forest)]" size="sm" label="Preparing certificate" />
+                Preparing...
+              </>
+            ) : (
+              <>
+                <Download className="h-4 w-4 text-[var(--accent-forest)]" />
+                Download Acknowledgement Certificate
+              </>
+            )}
+          </button>
         </div>
       </div>
     </section>

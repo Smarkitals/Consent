@@ -1,11 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { EngagementDocumentView } from "@/lib/approve-portal";
-import {
-  acceptAllMandatoryDeclarationsAction,
-  getMandatoryDeclarationStatusAction,
-} from "@/lib/actions/mandatory-declarations";
 import { getDeclarationsForKind } from "@/lib/mandatory-declarations";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +9,7 @@ const MASTER_LABEL =
   "I have read, understood, and accept all mandatory declarations.";
 
 const MASTER_NOTE =
-  "By selecting this checkbox, each declaration below is deemed individually accepted and recorded.";
+  "By selecting this checkbox, each declaration below is deemed individually accepted and will be recorded upon OTP verification.";
 
 type DeclState = {
   key: string;
@@ -21,28 +17,31 @@ type DeclState = {
   accepted: boolean;
 };
 
+function initialDeclarations(doc: EngagementDocumentView): DeclState[] {
+  if (doc.mandatoryDeclarations.length > 0) {
+    return doc.mandatoryDeclarations.map((d) => ({
+      key: d.key,
+      text: d.text,
+      accepted: d.accepted,
+    }));
+  }
+  return getDeclarationsForKind(doc.declarationKind).map((d) => ({
+    key: d.key,
+    text: d.text,
+    accepted: false,
+  }));
+}
+
 export function ApproveMandatoryDeclarationsSection({
-  rawToken,
   doc,
   readOnly,
   onAllAcceptedChange,
 }: {
-  rawToken: string;
   doc: EngagementDocumentView;
   readOnly: boolean;
   onAllAcceptedChange: (all: boolean) => void;
 }) {
-  const [declarations, setDeclarations] = useState<DeclState[]>(
-    doc.mandatoryDeclarations.length > 0
-      ? doc.mandatoryDeclarations
-      : getDeclarationsForKind(doc.declarationKind).map((d) => ({
-          key: d.key,
-          text: d.text,
-          accepted: false,
-        }))
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [declarations, setDeclarations] = useState<DeclState[]>(() => initialDeclarations(doc));
 
   const syncAll = useCallback(
     (items: DeclState[]) => {
@@ -56,31 +55,16 @@ export function ApproveMandatoryDeclarationsSection({
   }, [declarations, syncAll]);
 
   useEffect(() => {
-    if (readOnly) return;
-    startTransition(async () => {
-      const res = await getMandatoryDeclarationStatusAction(rawToken);
-      if (res.ok) {
-        setDeclarations(res.declarations);
-        syncAll(res.declarations);
-      }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawToken, readOnly]);
+    if (readOnly) {
+      setDeclarations(initialDeclarations(doc));
+    }
+  }, [readOnly, doc]);
 
   const allAccepted = declarations.every((d) => d.accepted);
 
-  const acceptAll = () => {
-    if (readOnly || pending || allAccepted) return;
-    setError(null);
-    startTransition(async () => {
-      const res = await acceptAllMandatoryDeclarationsAction(rawToken);
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      setDeclarations(res.declarations);
-      syncAll(res.declarations);
-    });
+  const onMasterChange = (checked: boolean) => {
+    if (readOnly) return;
+    setDeclarations((prev) => prev.map((d) => ({ ...d, accepted: checked })));
   };
 
   return (
@@ -97,8 +81,8 @@ export function ApproveMandatoryDeclarationsSection({
           Mandatory declarations
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-[var(--text-slate)]">
-          Confirm your acceptance once below. Each declaration is recorded individually with timestamp and audit
-          metadata.
+          Please read each declaration in full. Individual items are shown for clarity; acceptance is confirmed via the
+          checkbox below and is recorded in our systems only after you complete OTP verification.
         </p>
 
         <div
@@ -110,18 +94,13 @@ export function ApproveMandatoryDeclarationsSection({
           )}
         >
           <label
-            className={cn(
-              "flex gap-3",
-              readOnly || allAccepted ? "cursor-default" : "cursor-pointer"
-            )}
+            className={cn("flex gap-3", readOnly ? "cursor-default" : "cursor-pointer")}
           >
             <input
               type="checkbox"
               checked={allAccepted}
-              disabled={readOnly || pending || allAccepted}
-              onChange={(e) => {
-                if (e.target.checked) acceptAll();
-              }}
+              disabled={readOnly}
+              onChange={(e) => onMasterChange(e.target.checked)}
               className="mt-0.5 h-5 w-5 shrink-0 rounded border-[var(--border-soft)] text-[var(--accent-forest)] focus:ring-[var(--accent-forest)]"
               aria-describedby="master-declaration-note"
             />
@@ -162,19 +141,15 @@ export function ApproveMandatoryDeclarationsSection({
           ))}
         </ul>
 
-        {error ? <p className="mt-4 text-sm text-red-700">{error}</p> : null}
-
         <p
           className={cn(
             "mt-6 text-center text-sm",
             allAccepted ? "font-medium text-[var(--accent-forest)]" : "text-[var(--text-slate)]"
           )}
         >
-          {pending
-            ? "Recording your acceptance…"
-            : allAccepted
-              ? "All declarations accepted — you may proceed to OTP."
-              : "Select the checkbox above to accept all declarations and continue."}
+          {allAccepted
+            ? "All declarations accepted — you may proceed to OTP."
+            : "Select the checkbox above to accept all declarations and continue."}
         </p>
       </div>
     </section>

@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import {
+  buildAgreementExecutionAppendixPlain,
+} from "@/lib/agreement-execution-appendix";
+import {
   buildDefaultPlaceholderValues,
   groupFieldsBySection,
   renderAgreement,
@@ -80,6 +83,7 @@ export function UniversalAgreementForm({
   allowedKeys,
   locked = false,
   submitLabel = "Save agreement",
+  executionPreview,
   onPreview,
   onSubmit,
 }: {
@@ -90,6 +94,8 @@ export function UniversalAgreementForm({
   allowedKeys?: Set<string>;
   locked?: boolean;
   submitLabel?: string;
+  /** When set, live preview appends firm + client execution blocks (pending acceptance). */
+  executionPreview?: { engagementCode: string; displayClientName: string };
   onPreview?: (rendered: string, values: PlaceholderValues) => Promise<{ ok: boolean; error?: string }>;
   onSubmit: (values: PlaceholderValues, rendered: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
@@ -114,6 +120,18 @@ export function UniversalAgreementForm({
     () => renderAgreement(template.templateBody, { ...values, TEMPLATE_VERSION: String(template.templateVersion) }),
     [template.templateBody, template.templateVersion, values]
   );
+
+  const previewText = useMemo(() => {
+    if (!executionPreview) return rendered;
+    return (
+      rendered +
+      buildAgreementExecutionAppendixPlain({
+        engagementCode: executionPreview.engagementCode,
+        displayClientName: executionPreview.displayClientName,
+        electronicAcceptance: null,
+      })
+    );
+  }, [rendered, executionPreview]);
 
   const sections = useMemo(() => {
     const grouped = groupFieldsBySection(fields);
@@ -224,6 +242,9 @@ export function UniversalAgreementForm({
             <h3 className="font-serif text-base font-medium text-[var(--text-charcoal)]">Live agreement preview</h3>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               Firm details are fixed and cannot be edited. Other fields update live.
+              {executionPreview
+                ? " The execution and client acceptance blocks at the end match what the client will see before OTP (pending acceptance)."
+                : null}
             </p>
           </div>
           <div className="border-b border-[var(--border-soft)] p-4">
@@ -231,7 +252,7 @@ export function UniversalAgreementForm({
           </div>
           <div className="max-h-[min(85vh,52rem)] overflow-y-auto p-5 sm:p-6">
             <pre className="whitespace-pre-wrap font-sans text-[0.8125rem] leading-[1.75] text-[var(--text-charcoal)]">
-              {rendered}
+              {previewText}
             </pre>
           </div>
         </div>

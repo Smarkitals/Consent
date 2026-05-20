@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { FIRM_SERVICES } from "@/data/firm-services";
 import { ConsentLinkHelper } from "@/components/landing/consent-link-helper";
 import { ContinueToConsentLink } from "@/components/landing/continue-to-consent-link";
+import { FirmLogo } from "@/components/branding/firm-logo";
 
 function SectionDivider() {
   return <div className="mx-auto max-w-5xl px-6 sm:px-8" aria-hidden="true">
@@ -15,10 +16,8 @@ export default function HomePage() {
     <div className="min-h-screen bg-[var(--surface-ivory)] text-[var(--text-charcoal)]">
       {/* Slim top bar — not a marketing header */}
       <header className="border-b border-[var(--border-soft)] bg-[var(--surface-ivory)]">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-5 sm:px-8">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--accent-forest)]">
-            Smarkitals Strategist LLP
-          </p>
+        <div className="mx-auto flex max-w-5xl justify-center px-6 py-6 sm:px-8 sm:py-7">
+          <FirmLogo maxWidth={176} />
         </div>
       </header>
 

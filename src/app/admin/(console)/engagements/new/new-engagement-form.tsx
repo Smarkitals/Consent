@@ -22,6 +22,10 @@ export function NewEngagementForm({
       template={template}
       client={client}
       submitLabel="Create engagement"
+      executionPreview={{
+        engagementCode: "(Assigned when engagement is created)",
+        displayClientName: client.name,
+      }}
       onSubmit={async (values: PlaceholderValues) => {
         const res = await createEngagementAction({
           clientId,
