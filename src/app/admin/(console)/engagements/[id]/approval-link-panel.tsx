@@ -1,6 +1,6 @@
 "use client";
 
-import { EngagementStatus } from "@/lib/engagement-status";
+import { EngagementStatus, isPendingStatus } from "@/lib/engagement-status";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -47,8 +47,8 @@ export function ApprovalLinkPanel({
     readyToPublish &&
     (status === EngagementStatus.DRAFT ||
       status === EngagementStatus.REJECTED ||
-      status === EngagementStatus.SENT);
-  const awaiting = status === EngagementStatus.SENT;
+      isPendingStatus(status));
+  const awaiting = isPendingStatus(status);
 
   return (
     <div className="space-y-6">

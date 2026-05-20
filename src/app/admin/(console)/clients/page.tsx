@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import type { Prisma } from "@prisma/client";
-import { EngagementStatus, isSentForConsent, normalizeEngagementStatus } from "@/lib/engagement-status";
+import {
+  EngagementStatus,
+  isPendingStatus,
+  normalizeEngagementStatus,
+} from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { ensureAllClientsHaveCodes } from "@/lib/client-code";
 import { Button } from "@/components/ui/button";
@@ -47,7 +51,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: { q?
     ).length;
     const pending = c.engagements.filter(
       (e) =>
-        isSentForConsent(e.status) ||
+        isPendingStatus(e.status) ||
         (e.approvalStatus === "PENDING" &&
           normalizeEngagementStatus(e.status) !== EngagementStatus.APPROVED)
     ).length;

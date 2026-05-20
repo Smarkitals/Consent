@@ -1,15 +1,25 @@
 import { EngagementStatus } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 
 export { EngagementStatus };
 
-/** Removed from Prisma enum — still may appear in unmigrated DB rows or cached payloads. */
-export const LEGACY_AWAITING_APPROVAL = "AWAITING_APPROVAL" as const;
+const SENT_FOR_CONSENT_LABEL = "Sent for Consent";
+
+/** Legacy value — same workflow as SENT (present in DB + Prisma after schema sync). */
+export const LEGACY_AWAITING_APPROVAL = "AWAITING_APPROVAL" as EngagementStatus;
+
+/** Statuses that mean “sent / awaiting client consent”. */
+export const PENDING_CONSENT_STATUSES: readonly EngagementStatus[] = [
+  EngagementStatus.SENT,
+  LEGACY_AWAITING_APPROVAL,
+];
 
 const PRISMA_STATUSES = new Set<string>(Object.values(EngagementStatus));
 
-export const ENGAGEMENT_STATUS_LABELS: Record<EngagementStatus, string> = {
+const STATUS_LABELS: Record<string, string> = {
   [EngagementStatus.DRAFT]: "Draft",
-  [EngagementStatus.SENT]: "Sent for consent",
+  [EngagementStatus.SENT]: SENT_FOR_CONSENT_LABEL,
+  [LEGACY_AWAITING_APPROVAL]: SENT_FOR_CONSENT_LABEL,
   [EngagementStatus.APPROVED]: "Approved",
   [EngagementStatus.SUPERSEDED]: "Superseded",
   [EngagementStatus.REVOKED]: "Revoked",
@@ -17,20 +27,29 @@ export const ENGAGEMENT_STATUS_LABELS: Record<EngagementStatus, string> = {
   [EngagementStatus.REJECTED]: "Rejected",
 };
 
-/** Map legacy / unknown values to a valid Prisma enum member. */
+/**
+ * Canonical status for comparisons. Legacy AWAITING_APPROVAL maps to SENT.
+ * New writes should always use SENT.
+ */
 export function normalizeEngagementStatus(status: string): EngagementStatus {
   if (status === LEGACY_AWAITING_APPROVAL) return EngagementStatus.SENT;
   if (PRISMA_STATUSES.has(status)) return status as EngagementStatus;
   return EngagementStatus.DRAFT;
 }
 
-export function getEngagementStatusLabel(status: string): string {
-  return ENGAGEMENT_STATUS_LABELS[normalizeEngagementStatus(status)];
+/** True when the engagement is in the sent-for-consent workflow. */
+export function isPendingStatus(status: string): boolean {
+  return status === EngagementStatus.SENT || status === LEGACY_AWAITING_APPROVAL;
 }
 
-/** Client is in “sent for consent” workflow (legacy AWAITING_APPROVAL included). */
-export function isSentForConsent(status: string): boolean {
-  return normalizeEngagementStatus(status) === EngagementStatus.SENT;
+export function getEngagementStatusLabel(status: string): string {
+  if (isPendingStatus(status)) return SENT_FOR_CONSENT_LABEL;
+  return STATUS_LABELS[status] ?? STATUS_LABELS[normalizeEngagementStatus(status)] ?? status;
+}
+
+/** Prisma filter: count/list engagements awaiting client consent. */
+export function pendingConsentStatusWhere(): Prisma.ItrEngagementWhereInput {
+  return { status: { in: [...PENDING_CONSENT_STATUSES] } };
 }
 
 export function isTerminalEngagementStatus(status: string): boolean {
@@ -42,3 +61,6 @@ export function isTerminalEngagementStatus(status: string): boolean {
     n === EngagementStatus.EXPIRED
   );
 }
+
+/** @deprecated Use isPendingStatus */
+export const isSentForConsent = isPendingStatus;

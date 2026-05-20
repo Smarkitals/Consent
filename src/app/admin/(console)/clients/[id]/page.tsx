@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { EngagementStatus, getEngagementStatusLabel, isSentForConsent } from "@/lib/engagement-status";
+import {
+  EngagementStatus,
+  getEngagementStatusLabel,
+  isPendingStatus,
+} from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { ensureAllClientsHaveCodes } from "@/lib/client-code";
 import { ensureAllEngagementsHaveCodes } from "@/lib/engagement-code";
@@ -96,7 +100,7 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
             </p>
             <p>
               <span className="text-[var(--text-muted)]">Pending consent:</span>{" "}
-              {client.engagements.filter((e) => isSentForConsent(e.status)).length}
+              {client.engagements.filter((e) => isPendingStatus(e.status)).length}
             </p>
           </CardContent>
         </Card>

@@ -14,8 +14,9 @@ enum UserRole {
 
 enum EngagementStatus {
   DRAFT
-  /// Consent link published / awaiting client action (replaces legacy AWAITING_APPROVAL).
   SENT
+  /// Legacy — same workflow as SENT; new records should use SENT.
+  AWAITING_APPROVAL
   APPROVED
   SUPERSEDED
   REVOKED

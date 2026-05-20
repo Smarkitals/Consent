@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
-import { EngagementStatus } from "@/lib/engagement-status";
+import { EngagementStatus, isPendingStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { requireStaffUser } from "@/lib/session";
 import { getSiteUrl } from "@/lib/site-url";
@@ -225,7 +225,7 @@ export async function createApprovalLinkAction(engagementId: string) {
     }
     return { ok: false as const, error: "Engagement is not ready for a consent link." };
   }
-  if (engagement.status !== EngagementStatus.SENT) {
+  if (!isPendingStatus(engagement.status)) {
     return {
       ok: false as const,
       error: "Engagement must be in “sent for consent” state (or use “Send consent request” from draft).",

@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import type { ConsentEmailStatus } from "@prisma/client";
-import { EngagementStatus } from "@/lib/engagement-status";
+import { EngagementStatus, pendingConsentStatusWhere } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { decryptInviteToken } from "@/lib/invite-cipher";
 import { getSiteUrl } from "@/lib/site-url";
@@ -43,7 +43,7 @@ async function countEngagements() {
 
 async function countAwaitingConsent() {
   return withDashboardDbQuery(
-    () => prisma.itrEngagement.count({ where: { status: EngagementStatus.SENT } }),
+    () => prisma.itrEngagement.count({ where: pendingConsentStatusWhere() }),
     { label: "dashboard:awaiting-count" }
   );
 }
