@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { EngagementStatus, ConsentEmailStatus, ApprovalStatus, Prisma } from "@prisma/client";
+import { ConsentEmailStatus, ApprovalStatus, Prisma } from "@prisma/client";
+import { EngagementStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { requireStaffUser } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";

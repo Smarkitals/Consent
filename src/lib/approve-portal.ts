@@ -1,4 +1,5 @@
 import { ApprovalStatus } from "@prisma/client";
+import { EngagementStatus } from "@/lib/engagement-status";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { hashApprovalToken } from "@/lib/token-hash";
@@ -184,8 +185,8 @@ function buildDocumentView(e: {
     Boolean(e.approvalLocked) &&
     e.approvalStatus === ApprovalStatus.APPROVED &&
     e.approvedAt &&
-    e.status !== "SUPERSEDED" &&
-    e.status !== "REVOKED";
+    e.status !== EngagementStatus.SUPERSEDED &&
+    e.status !== EngagementStatus.REVOKED;
 
   const electronicAcceptance =
     approved && e.approvedAt
@@ -322,7 +323,7 @@ export async function loadApprovePortal(rawToken: string): Promise<ApprovePortal
 
   const e = await ensureEngagementLetterMatchesTemplate(token.engagement);
 
-  if (e.status === "REVOKED") {
+  if (e.status === EngagementStatus.REVOKED) {
     return {
       kind: "revoked",
       message:
@@ -330,7 +331,7 @@ export async function loadApprovePortal(rawToken: string): Promise<ApprovePortal
     };
   }
 
-  if (e.status === "SUPERSEDED" && e.supersededById) {
+  if (e.status === EngagementStatus.SUPERSEDED && e.supersededById) {
     const succ = await prisma.itrEngagement.findUnique({
       where: { id: e.supersededById },
       select: { id: true, engagementCode: true },

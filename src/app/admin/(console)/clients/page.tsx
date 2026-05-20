@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { EngagementStatus, type Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
+import { EngagementStatus, isSentForConsent, normalizeEngagementStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { ensureAllClientsHaveCodes } from "@/lib/client-code";
 import { Button } from "@/components/ui/button";
@@ -41,11 +42,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: { q?
   });
 
   const rows = clients.map((c) => {
-    const active = c.engagements.filter((e) => e.status !== EngagementStatus.APPROVED).length;
+    const active = c.engagements.filter(
+      (e) => normalizeEngagementStatus(e.status) !== EngagementStatus.APPROVED
+    ).length;
     const pending = c.engagements.filter(
       (e) =>
-        e.status === EngagementStatus.SENT ||
-        (e.approvalStatus === "PENDING" && e.status !== EngagementStatus.APPROVED)
+        isSentForConsent(e.status) ||
+        (e.approvalStatus === "PENDING" &&
+          normalizeEngagementStatus(e.status) !== EngagementStatus.APPROVED)
     ).length;
     const lastActivity = c.engagements.reduce<Date | null>((max, e) => {
       if (!max || e.updatedAt > max) return e.updatedAt;

@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import type { ItrEngagement } from "@prisma/client";
+import { EngagementStatus } from "@/lib/engagement-status";
 import { engagementStaffContentLocked } from "./engagement-lineage";
 
 export function isEngagementLocked(e: Pick<ItrEngagement, "approvalLocked" | "approvalStatus">): boolean {
@@ -16,7 +17,9 @@ export async function requireEngagementUnlocked(engagementId: string) {
     return {
       ok: false as const,
       error:
-        e.status === "SUPERSEDED" || e.status === "REVOKED" || e.status === "EXPIRED"
+        e.status === EngagementStatus.SUPERSEDED ||
+        e.status === EngagementStatus.REVOKED ||
+        e.status === EngagementStatus.EXPIRED
           ? "This engagement can no longer be edited."
           : "This engagement is approved and locked.",
     };

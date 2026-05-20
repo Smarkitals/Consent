@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { ApprovalStatus, EngagementStatus } from "@prisma/client";
+import { ApprovalStatus } from "@prisma/client";
+import { EngagementStatus, getEngagementStatusLabel } from "@/lib/engagement-status";
 import { decryptInviteToken } from "@/lib/invite-cipher";
 import { getSiteUrl } from "@/lib/site-url";
 import { getActiveTemplate, getTemplateById } from "@/lib/agreement-template/db";
@@ -34,27 +35,6 @@ import { ReplaceEngagementButton } from "./replace-engagement-button";
 import { RevokeEngagementControl } from "./revoke-engagement-control";
 
 export const dynamic = "force-dynamic";
-
-function statusLabel(s: EngagementStatus) {
-  switch (s) {
-    case EngagementStatus.DRAFT:
-      return "Draft";
-    case EngagementStatus.SENT:
-      return "Sent for consent";
-    case EngagementStatus.APPROVED:
-      return "Approved";
-    case EngagementStatus.SUPERSEDED:
-      return "Superseded";
-    case EngagementStatus.REVOKED:
-      return "Revoked";
-    case EngagementStatus.EXPIRED:
-      return "Expired";
-    case EngagementStatus.REJECTED:
-      return "Rejected";
-    default:
-      return s;
-  }
-}
 
 export default async function EngagementDetailPage({ params }: { params: { id: string } }) {
   const engagement = await prisma.itrEngagement.findUnique({
@@ -205,7 +185,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
           </p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="rounded-full border border-[var(--border-soft)] bg-white/80 px-3 py-1 font-medium">
-              {statusLabel(engagement.status)}
+              {getEngagementStatusLabel(engagement.status)}
             </span>
             <span className="rounded-full border border-[var(--border-soft)] bg-white/80 px-3 py-1 font-medium">
               Approval: {engagement.approvalStatus}
@@ -597,7 +577,7 @@ export default async function EngagementDetailPage({ params }: { params: { id: s
                   </Link>
                   <span className="ml-2 text-xs text-[var(--text-muted)]">lineage v{row.versionNumber}</span>
                   <span className="ml-2 rounded-full border border-[var(--border-soft)] bg-white/80 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide">
-                    {statusLabel(row.status)}
+                    {getEngagementStatusLabel(row.status)}
                   </span>
                 </div>
                 <div className="text-xs text-[var(--text-muted)]">

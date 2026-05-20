@@ -1,5 +1,6 @@
 "use client";
 
+import { EngagementStatus } from "@/lib/engagement-status";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -24,7 +25,7 @@ export function ApprovalLinkPanel({
   locked: boolean;
   requiresFilingSummary: boolean;
   readyToPublish: boolean;
-  status: string;
+  status: EngagementStatus;
   initialCopyUrl: string | null;
 }) {
   const router = useRouter();
@@ -42,8 +43,12 @@ export function ApprovalLinkPanel({
     );
   }
 
-  const canPublish = readyToPublish && (status === "DRAFT" || status === "REJECTED" || status === "SENT");
-  const awaiting = status === "SENT";
+  const canPublish =
+    readyToPublish &&
+    (status === EngagementStatus.DRAFT ||
+      status === EngagementStatus.REJECTED ||
+      status === EngagementStatus.SENT);
+  const awaiting = status === EngagementStatus.SENT;
 
   return (
     <div className="space-y-6">

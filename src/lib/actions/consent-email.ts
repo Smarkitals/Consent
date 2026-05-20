@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ConsentEmailStatus, EngagementStatus, type Prisma } from "@prisma/client";
+import { ConsentEmailStatus, type Prisma } from "@prisma/client";
+import { EngagementStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { requireStaffUser } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";

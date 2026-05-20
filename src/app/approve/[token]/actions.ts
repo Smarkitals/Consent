@@ -2,11 +2,8 @@
 
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
-import {
-  ApprovalStatus,
-  EmailOtpLogStatus,
-  EngagementStatus,
-} from "@prisma/client";
+import { ApprovalStatus, EmailOtpLogStatus } from "@prisma/client";
+import { EngagementStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/audit";
 import { headers } from "next/headers";

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { EngagementStatus } from "@prisma/client";
+import { EngagementStatus, getEngagementStatusLabel, isSentForConsent } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { ensureAllClientsHaveCodes } from "@/lib/client-code";
 import { ensureAllEngagementsHaveCodes } from "@/lib/engagement-code";
@@ -11,16 +11,6 @@ import { ClientEngagementRowActions } from "@/components/admin/client-engagement
 import { EditClientForm } from "./edit-client-form";
 
 export const dynamic = "force-dynamic";
-
-const statusLabel: Record<EngagementStatus, string> = {
-  DRAFT: "Draft",
-  SENT: "Sent for consent",
-  APPROVED: "Approved",
-  SUPERSEDED: "Superseded",
-  REVOKED: "Revoked",
-  EXPIRED: "Expired",
-  REJECTED: "Rejected",
-};
 
 export default async function ClientDetailPage({ params }: { params: { id: string } }) {
   await ensureAllClientsHaveCodes();
@@ -106,7 +96,7 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
             </p>
             <p>
               <span className="text-[var(--text-muted)]">Pending consent:</span>{" "}
-              {client.engagements.filter((e) => e.status === EngagementStatus.SENT).length}
+              {client.engagements.filter((e) => isSentForConsent(e.status)).length}
             </p>
           </CardContent>
         </Card>
@@ -144,7 +134,7 @@ export default async function ClientDetailPage({ params }: { params: { id: strin
                   <tr key={e.id} className="border-b border-[var(--border-soft)]/70 last:border-0">
                     <td className="py-4 pr-3 font-mono text-xs text-[var(--text-charcoal)]">{e.engagementCode}</td>
                     <td className="py-4 pr-3 text-[var(--text-charcoal)]">{typeLabel}</td>
-                    <td className="py-4 pr-3 text-[var(--text-charcoal)]">{statusLabel[e.status]}</td>
+                    <td className="py-4 pr-3 text-[var(--text-charcoal)]">{getEngagementStatusLabel(e.status)}</td>
                     <td className="py-4 text-right">
                       <ClientEngagementRowActions
                         engagementId={e.id}

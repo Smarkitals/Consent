@@ -1,4 +1,5 @@
-import type { EngagementStatus, ItrEngagement } from "@prisma/client";
+import type { ItrEngagement } from "@prisma/client";
+import { EngagementStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 
 /** Ordered chain from earliest predecessor → latest successor for the same client lineage. */
@@ -55,10 +56,10 @@ export async function getEngagementChainRowsForDisplay(engagementId: string) {
 }
 
 const NO_STAFF_EDIT: EngagementStatus[] = [
-  "APPROVED",
-  "SUPERSEDED",
-  "REVOKED",
-  "EXPIRED",
+  EngagementStatus.APPROVED,
+  EngagementStatus.SUPERSEDED,
+  EngagementStatus.REVOKED,
+  EngagementStatus.EXPIRED,
 ];
 
 export function engagementStaffContentLocked(

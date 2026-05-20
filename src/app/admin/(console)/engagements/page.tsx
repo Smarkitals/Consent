@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { EngagementStatus } from "@prisma/client";
+import { getEngagementStatusLabel } from "@/lib/engagement-status";
 import { ensureAllEngagementsHaveCodes } from "@/lib/engagement-code";
 import { engagementTypeLabel } from "@/lib/engagement-types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,16 +9,6 @@ import { EngagementTableActions } from "@/components/admin/engagement-table-acti
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
-
-const statusLabel: Record<EngagementStatus, string> = {
-  DRAFT: "Draft",
-  SENT: "Sent for consent",
-  APPROVED: "Approved",
-  SUPERSEDED: "Superseded",
-  REVOKED: "Revoked",
-  EXPIRED: "Expired",
-  REJECTED: "Rejected",
-};
 
 function resolveTypeLabel(engagementKind: string, templateType?: string | null) {
   if (engagementKind === "GST") return engagementTypeLabel("GST");
@@ -101,7 +91,7 @@ export default async function EngagementsPage() {
                   </td>
                   <td className="py-4 pr-3 font-mono text-xs text-[var(--text-muted)]">{e.client.pan ?? "—"}</td>
                   <td className="py-4 pr-3 text-xs text-[var(--text-muted)]">{e.consentEmail ?? e.client.email}</td>
-                  <td className="py-4 pr-3 text-[var(--text-charcoal)]">{statusLabel[e.status]}</td>
+                  <td className="py-4 pr-3 text-[var(--text-charcoal)]">{getEngagementStatusLabel(e.status)}</td>
                   <td className="py-4 pr-3">
                     <ConsentEmailStatusBadge status={e.consentEmailStatus} />
                   </td>

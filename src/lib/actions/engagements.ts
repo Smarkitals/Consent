@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { EngagementStatus, type Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
+import { EngagementStatus } from "@/lib/engagement-status";
 import { prisma } from "@/lib/prisma";
 import { requireStaffUser } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";
@@ -384,7 +385,12 @@ export async function updateEngagementDeclarationsAction(
   return { ok: true as const };
 }
 
+/** @deprecated Use `markEngagementSentForConsentAction` */
 export async function markEngagementAwaitingApprovalAction(engagementId: string) {
+  return markEngagementSentForConsentAction(engagementId);
+}
+
+export async function markEngagementSentForConsentAction(engagementId: string) {
   const user = await requireStaffUser();
   const lock = await requireEngagementUnlocked(engagementId);
   if (!lock.ok) return { ok: false as const, error: lock.error };
