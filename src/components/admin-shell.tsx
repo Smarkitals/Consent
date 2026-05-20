@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import type { UserRole } from "@prisma/client";
 import {
   LayoutDashboard,
@@ -11,6 +12,9 @@ import {
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "@/components/sign-out-button";
 import { FirmLogo, FirmLogoNav } from "@/components/branding/firm-logo";
+import { checkDbHealth } from "@/lib/db-health";
+import { DbStatusPoll } from "@/components/admin/db-status-poll";
+import { DbStatusIndicatorSkeleton } from "@/components/admin/db-status-indicator";
 
 type NavItem = {
   href: string;
@@ -91,6 +95,9 @@ export function AdminShell({
                 <p className="truncate text-sm font-medium text-[var(--text-charcoal)]">{displayName}</p>
               </div>
               <div className="flex shrink-0 items-center gap-3">
+                <Suspense fallback={<DbStatusIndicatorSkeleton />}>
+                  <DbStatusHeaderBadge />
+                </Suspense>
                 <span className="hidden text-xs text-[var(--text-muted)] sm:inline">{user.role}</span>
                 <SignOutButton className="border-[var(--border-soft)]" />
               </div>
@@ -114,4 +121,9 @@ export function AdminShell({
       </div>
     </div>
   );
+}
+
+async function DbStatusHeaderBadge() {
+  const health = await checkDbHealth();
+  return <DbStatusPoll initialStatus={health.status} initialLatencyMs={health.latencyMs} />;
 }

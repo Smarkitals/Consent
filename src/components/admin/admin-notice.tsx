@@ -1,11 +1,11 @@
 import { isDev } from "@/lib/dev-log";
 import { cn } from "@/lib/utils";
 
-type NoticeKind = "stats" | "profile";
+type NoticeKind = "sync" | "profile";
 
 const PRODUCTION_COPY: Record<NoticeKind, string> = {
-  stats:
-    "Some dashboard figures are temporarily unavailable. You can continue using the rest of the console.",
+  sync:
+    "Dashboard data syncing… You can continue using the rest of the console while figures refresh.",
   profile:
     "Your session is active. A few account details may be limited until the connection is restored.",
 };

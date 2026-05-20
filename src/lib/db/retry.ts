@@ -1,4 +1,5 @@
 import { devError, devLog } from "@/lib/dev-log";
+import { QueryTimeoutError, withQueryTimeout, DASHBOARD_QUERY_TIMEOUT_MS } from "@/lib/db/timeout";
 
 const DEFAULT_RETRIES = 3;
 const BASE_DELAY_MS = 120;
@@ -13,6 +14,7 @@ function isRetryableDbError(error: unknown): boolean {
   const code = "code" in error ? String((error as { code: string }).code) : "";
   const message = error instanceof Error ? error.message : String(error);
   return (
+    error instanceof QueryTimeoutError ||
     code === "P1001" ||
     code === "P1002" ||
     code === "P1008" ||
@@ -30,7 +32,7 @@ function isRetryableDbError(error: unknown): boolean {
  */
 export async function withDbRetry<T>(
   fn: () => Promise<T>,
-  options?: { retries?: number; label?: string }
+  options?: { retries?: number; label?: string; onRetry?: () => void }
 ): Promise<T> {
   const retries = options?.retries ?? DEFAULT_RETRIES;
   let lastError: unknown;
@@ -42,6 +44,7 @@ export async function withDbRetry<T>(
       lastError = error;
       const canRetry = attempt < retries - 1 && isRetryableDbError(error);
       if (!canRetry) throw error;
+      options?.onRetry?.();
       const delay = BASE_DELAY_MS * 2 ** attempt;
       if (options?.label) {
         devLog(`[db:retry] ${options.label} — retry ${attempt + 2}/${retries} in ${delay}ms`);
@@ -53,6 +56,27 @@ export async function withDbRetry<T>(
   throw lastError;
 }
 
+export type DashboardDbQueryOptions = {
+  label?: string;
+  retries?: number;
+  timeoutMs?: number;
+};
+
+/**
+ * Dashboard Prisma helper: retry + 5s timeout (configurable).
+ */
+export async function withDashboardDbQuery<T>(
+  fn: () => Promise<T>,
+  options?: DashboardDbQueryOptions
+): Promise<T> {
+  const label = options?.label;
+  const timeoutMs = options?.timeoutMs ?? DASHBOARD_QUERY_TIMEOUT_MS;
+  return withDbRetry(
+    () => withQueryTimeout(fn, timeoutMs, label),
+    { label, retries: options?.retries }
+  );
+}
+
 export type SafeDbResult<T> = { ok: true; data: T } | { ok: false; data: T };
 
 /**
@@ -61,12 +85,13 @@ export type SafeDbResult<T> = { ok: true; data: T } | { ok: false; data: T };
 export async function safeDbQuery<T>(
   fn: () => Promise<T>,
   fallback: T,
-  options?: { label?: string; retries?: number }
+  options?: { label?: string; retries?: number; timeoutMs?: number }
 ): Promise<SafeDbResult<T>> {
   try {
-    const data = await withDbRetry(fn, {
+    const data = await withDashboardDbQuery(fn, {
       label: options?.label,
       retries: options?.retries,
+      timeoutMs: options?.timeoutMs,
     });
     return { ok: true, data };
   } catch (error) {
