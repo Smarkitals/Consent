@@ -6,7 +6,12 @@ import {
   GST_DEFAULT_SCOPE_EXCLUSIONS,
   GST_DEFAULT_SCOPE_OF_ENGAGEMENT,
 } from "@/lib/gst-template-defaults";
-import { filterEditablePlaceholderKeys, isFirmLockedPlaceholder } from "./firm-keys";
+import { filterEditablePlaceholderKeys, isFirmLockedPlaceholder, isNonEditablePlaceholder } from "./firm-keys";
+import {
+  buildSystemPlaceholderValues,
+  stripSystemPlaceholderValues,
+  type SystemPlaceholderContext,
+} from "./system-placeholders";
 import { configForPlaceholderKey } from "./registry";
 import type {
   AgreementTemplateRecord,
@@ -43,7 +48,7 @@ export function buildPlaceholderFields(
   const storedMap = new Map(storedConfigs?.map((c) => [c.key, c]) ?? []);
 
   return keys
-    .filter((key) => !isFirmLockedPlaceholder(key))
+    .filter((key) => !isNonEditablePlaceholder(key))
     .map((key) => {
       const stored = storedMap.get(key);
       const base = configForPlaceholderKey(key);
@@ -62,7 +67,7 @@ export function buildPlaceholderFields(
 export function groupFieldsBySection(
   fields: PlaceholderFieldConfig[]
 ): { section: PlaceholderSectionKey; label: string; fields: PlaceholderFieldConfig[] }[] {
-  const editable = fields.filter((f) => f.section !== "firm" && !isFirmLockedPlaceholder(f.key));
+  const editable = fields.filter((f) => f.section !== "firm" && !isNonEditablePlaceholder(f.key));
   return PLACEHOLDER_SECTION_ORDER.filter((s) => s !== "firm")
     .map((section) => ({
       section,
@@ -91,8 +96,12 @@ export function mergeAgreementValues(editable: PlaceholderValues): PlaceholderVa
   return { ...editable, ...getFirmInjectionValues() };
 }
 
-/** Strip firm keys — only persist admin-editable placeholder values. */
+/** Strip firm + system keys — only persist admin-editable placeholder values. */
 export function stripFirmPlaceholderValues(values: PlaceholderValues): PlaceholderValues {
+  return stripSystemPlaceholderValues(stripFirmOnlyValues(values));
+}
+
+function stripFirmOnlyValues(values: PlaceholderValues): PlaceholderValues {
   const out: PlaceholderValues = {};
   for (const [k, v] of Object.entries(values)) {
     if (!isFirmLockedPlaceholder(k)) out[k] = v;
@@ -115,7 +124,7 @@ export function buildDefaultPlaceholderValues(
   const values: PlaceholderValues = { ...ACCEPTANCE_DEFAULTS };
 
   for (const field of fields) {
-    if (isFirmLockedPlaceholder(field.key)) continue;
+    if (isNonEditablePlaceholder(field.key)) continue;
     if (field.defaultValue !== undefined && field.defaultValue !== "") {
       values[field.key] = field.defaultValue;
     }
@@ -164,9 +173,16 @@ export function buildDefaultPlaceholderValues(
   return stripFirmPlaceholderValues({ ...values, ...extras });
 }
 
-/** Render agreement — firm profile always injected; not overridable from UI. */
-export function renderAgreement(templateBody: string, editableValues: PlaceholderValues): string {
-  const values = mergeAgreementValues(editableValues);
+/** Render agreement — firm profile and system placeholders injected; not overridable from UI. */
+export function renderAgreement(
+  templateBody: string,
+  editableValues: PlaceholderValues,
+  systemContext?: SystemPlaceholderContext
+): string {
+  const values = mergeAgreementValues({
+    ...editableValues,
+    ...buildSystemPlaceholderValues(systemContext),
+  });
   let out = templateBody;
   const keys = extractPlaceholderKeys(templateBody);
   for (const key of keys) {
@@ -181,7 +197,7 @@ export function validateRequiredFields(
   values: PlaceholderValues
 ): string | null {
   for (const field of fields) {
-    if (isFirmLockedPlaceholder(field.key)) continue;
+    if (isNonEditablePlaceholder(field.key)) continue;
     const val = values[field.key]?.trim() ?? "";
     if (field.required && !val) {
       return `${field.label} is required.`;
@@ -202,7 +218,7 @@ export function normalizePlaceholderValues(raw: unknown): PlaceholderValues | nu
   for (const [k, v] of Object.entries(o)) {
     if (typeof v !== "string") continue;
     const key = k.includes("_") && k === k.toUpperCase() ? k : camelToSnake(k).toUpperCase();
-    if (!isFirmLockedPlaceholder(key)) out[key] = v;
+    if (!isNonEditablePlaceholder(key)) out[key] = v;
   }
   return Object.keys(out).length ? out : null;
 }

@@ -67,7 +67,7 @@ export function buildAgreementExecutionAppendixPlain(input: {
     lines.push(`IP address: ${input.electronicAcceptance.ipAddress?.trim() || "—"}`);
   } else {
     lines.push(`Status: ${CLIENT_ACCEPTANCE_STATUS_PENDING}`);
-    lines.push("Acceptance date and time: —");
+    lines.push("Acceptance date: Pending client OTP acceptance");
     lines.push("Client email: —");
     lines.push("IP address: —");
   }

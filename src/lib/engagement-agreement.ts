@@ -6,7 +6,9 @@ import {
   renderAgreement,
   stripFirmPlaceholderValues,
 } from "@/lib/agreement-template/engine";
+import { buildSystemPlaceholderValues } from "@/lib/agreement-template/system-placeholders";
 import type { PlaceholderValues } from "@/lib/agreement-template/types";
+import { parseApprovalCertificateIp } from "@/lib/agreement-execution-appendix";
 import { templateTypeForKind, type EngagementKind } from "@/lib/engagement-types";
 
 export function formatAcceptanceDate(date: Date): string {
@@ -28,14 +30,15 @@ export function resolveEngagementKind(input: {
   return t === "GST_ENGAGEMENT" ? "GST" : "ITR";
 }
 
-/** Re-render agreement after OTP with acceptance date stamped. */
+/** Re-render agreement after OTP with acceptance date stamped from OTP verification time. */
 export async function finalizeEngagementAgreementOnAcceptance(
   engagementId: string,
-  acceptanceDate: Date
+  otpVerifiedAt: Date,
+  ipAddress?: string | null
 ): Promise<{ rendered: string; values: PlaceholderValues } | null> {
   const engagement = await prisma.itrEngagement.findUnique({
     where: { id: engagementId },
-    include: { agreementTemplate: true },
+    include: { agreementTemplate: true, client: { select: { clientCode: true } } },
   });
   if (!engagement?.agreementTemplateId) return null;
 
@@ -47,27 +50,51 @@ export async function finalizeEngagementAgreementOnAcceptance(
     normalizePlaceholderValues(engagement.templatePlaceholders) ??
     {};
 
-  const acceptanceStr = formatAcceptanceDate(acceptanceDate);
-  const values: PlaceholderValues = stripFirmPlaceholderValues({
-    ...stored,
-    ACCEPTANCE_DATE: acceptanceStr,
-    TEMPLATE_VERSION: String(template.templateVersion),
+  const editable = stripFirmPlaceholderValues(stored);
+  const ip =
+    ipAddress?.trim() ||
+    parseApprovalCertificateIp(engagement.approvalCertificateData) ||
+    null;
+
+  const rendered = renderAgreement(template.templateBody, editable, {
+    engagementCode: engagement.engagementCode,
+    clientCode: engagement.client.clientCode,
+    acceptanceDate: otpVerifiedAt,
+    otpVerifiedAt,
+    ipAddress: ip,
+    signed: true,
   });
 
-  const rendered = renderAgreement(template.templateBody, values);
+  const persisted = stripFirmPlaceholderValues({
+    ...editable,
+    TEMPLATE_VERSION: String(template.templateVersion),
+  });
 
   await prisma.itrEngagement.update({
     where: { id: engagementId },
     data: {
-      acceptanceDate,
-      placeholderValues: values,
-      templatePlaceholders: values,
+      acceptanceDate: otpVerifiedAt,
+      placeholderValues: persisted,
+      templatePlaceholders: persisted,
       renderedEngagementLetter: rendered,
       engagementLetterText: rendered,
     },
   });
 
-  return { rendered, values };
+  return {
+    rendered,
+    values: {
+      ...persisted,
+      ...buildSystemPlaceholderValues({
+        engagementCode: engagement.engagementCode,
+        clientCode: engagement.client.clientCode,
+        acceptanceDate: otpVerifiedAt,
+        otpVerifiedAt,
+        ipAddress: ip,
+        signed: true,
+      }),
+    },
+  };
 }
 
 export function expectedTemplateTypeForKind(kind: EngagementKind): AgreementTemplateType {

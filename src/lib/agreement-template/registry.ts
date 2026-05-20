@@ -144,12 +144,6 @@ export const PLACEHOLDER_REGISTRY: Record<string, RegistryEntry> = {
     required: true,
     defaultValue: "As per invoice; payable within the agreed credit period.",
   },
-  ACCEPTANCE_DATE: {
-    label: "Acceptance date",
-    section: "acceptance",
-    inputType: "date",
-    required: false,
-  },
   AGREEMENT_DATE: {
     label: "Agreement date",
     section: "engagement",
@@ -181,14 +175,6 @@ export const PLACEHOLDER_REGISTRY: Record<string, RegistryEntry> = {
       "You authorize the Firm to prepare and file the return based on information and confirmations provided by you. The Firm does not verify underlying documents unless expressly agreed in writing.",
   },
 
-  MODE_OF_ACCEPTANCE: {
-    label: "Mode of acceptance",
-    section: "acceptance",
-    inputType: "select",
-    required: true,
-    defaultValue: ACCEPTANCE_DEFAULTS.MODE_OF_ACCEPTANCE,
-    dropdownOptions: [...DROPDOWN_OPTIONS.MODE_OF_ACCEPTANCE],
-  },
   JURISDICTION_CITY: {
     label: "Jurisdiction city",
     section: "acceptance",
@@ -223,7 +209,7 @@ const SECTION_KEYWORDS: { section: PlaceholderSectionKey; patterns: RegExp[] }[]
   },
   { section: "fees", patterns: [/^FEE/, /^BILLING/, /^PROFESSIONAL_/] },
   { section: "authority", patterns: [/^AUTHORITY/, /^LEGAL/, /^JURISDICTION/] },
-  { section: "acceptance", patterns: [/^MODE_OF_/, /^PLACE$/, /^ACCEPTANCE/] },
+  { section: "acceptance", patterns: [/^JURISDICTION/, /^PLACE$/] },
 ];
 
 function inferSection(key: string): PlaceholderSectionKey {

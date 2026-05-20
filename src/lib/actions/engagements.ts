@@ -27,6 +27,7 @@ import {
   kindFromTemplateType,
   templateTypeForKind,
 } from "@/lib/engagement-types";
+import { AGREEMENT_ACCEPTANCE_MODE } from "@/lib/agreement-execution-appendix";
 
 const createSchema = z.object({
   clientId: z.string().min(1),
@@ -52,7 +53,7 @@ function syncLegacyEngagementFields(
     consentEmail: clientEmail ? normalizeEngagementEmail(clientEmail) : null,
     clientCategory: values.CLIENT_CATEGORY?.trim() || null,
     jurisdictionCity: values.JURISDICTION_CITY?.trim() || null,
-    modeOfAcceptance: values.MODE_OF_ACCEPTANCE?.trim() || null,
+    modeOfAcceptance: AGREEMENT_ACCEPTANCE_MODE,
     place: values.PLACE?.trim() || null,
     paymentTerms: values.PAYMENT_TERMS?.trim() || values.BILLING_TERMS?.trim() || null,
     engagementKind: kind,
@@ -165,17 +166,16 @@ export async function createEngagementAction(input: z.infer<typeof createSchema>
   const validationError = validateRequiredFields(fields, editable);
   if (validationError) return { ok: false as const, error: validationError };
 
-  const renderValues = { ...editable };
-  if (kind === "GST") {
-    renderValues.ACCEPTANCE_DATE = "To be recorded upon OTP verification";
-  }
-
-  const rendered = renderAgreement(template.templateBody, renderValues);
   const legacy = syncLegacyEngagementFields(editable, template.templateType);
   const { ip, ua } = requestMeta();
 
   const engagement = await prisma.$transaction(async (tx) => {
     const engagementCode = await allocateNextEngagementCode(tx, client.id, client.clientCode);
+    const letterRendered = renderAgreement(template.templateBody, editable, {
+      engagementCode,
+      clientCode: client.clientCode,
+      signed: false,
+    });
     const created = await tx.itrEngagement.create({
       data: {
         clientId: parsed.data.clientId,
@@ -184,9 +184,10 @@ export async function createEngagementAction(input: z.infer<typeof createSchema>
         templateVersion: template.templateVersion,
         placeholderValues: editable,
         templatePlaceholders: editable,
-        renderedEngagementLetter: rendered,
-        engagementLetterText: rendered,
+        renderedEngagementLetter: letterRendered,
+        engagementLetterText: letterRendered,
         status: EngagementStatus.DRAFT,
+        acceptanceDate: null,
         createdById: user.id,
         ...legacy,
       },
@@ -258,7 +259,14 @@ export async function updateEngagementAgreementAction(
   const validationError = validateRequiredFields(fields, editable);
   if (validationError) return { ok: false as const, error: validationError };
 
-  const rendered = renderAgreement(template.templateBody, editable);
+  const rendered = renderAgreement(template.templateBody, editable, {
+    engagementCode: engagement.engagementCode,
+    clientCode: engagement.client.clientCode,
+    acceptanceDate: engagement.acceptanceDate,
+    otpVerifiedAt: engagement.acceptanceDate,
+    ipAddress: null,
+    signed: Boolean(engagement.acceptanceDate),
+  });
   const legacy = syncLegacyEngagementFields(editable, template.templateType);
   const { ip, ua } = requestMeta();
 
@@ -275,6 +283,7 @@ export async function updateEngagementAgreementAction(
         engagementLetterText: rendered,
         documentVersion: v,
         ...legacy,
+        ...(engagement.acceptanceDate ? {} : { acceptanceDate: null }),
       },
     });
     await syncClientEmailFromEngagement(tx, engagement.clientId, legacy.consentEmail);
@@ -302,10 +311,16 @@ export async function previewEngagementAgreementAction(
 ) {
   const template = await getTemplateById(templateId);
   if (!template) return { ok: false as const, error: "Template not found" };
-  const values = { ...placeholderValues, TEMPLATE_VERSION: String(template.templateVersion) };
+  const values = stripFirmPlaceholderValues({
+    ...placeholderValues,
+    TEMPLATE_VERSION: String(template.templateVersion),
+  });
   const err = validateRequiredFields(template.placeholders, values);
   if (err) return { ok: false as const, error: err };
-  return { ok: true as const, rendered: renderAgreement(template.templateBody, values) };
+  return {
+    ok: true as const,
+    rendered: renderAgreement(template.templateBody, values, { signed: false }),
+  };
 }
 
 export async function getEngagementPlaceholderValuesAction(engagementId: string) {

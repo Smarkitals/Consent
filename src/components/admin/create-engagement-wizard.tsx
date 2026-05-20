@@ -177,6 +177,7 @@ export function CreateEngagementWizard({
         executionPreview={{
           engagementCode: "(Assigned when engagement is created)",
           displayClientName: clientForForm.name,
+          clientCode: selected!.clientCode,
         }}
         onSubmit={async (values: PlaceholderValues) => {
           setError(null);

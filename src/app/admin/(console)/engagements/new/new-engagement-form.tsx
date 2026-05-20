@@ -12,7 +12,13 @@ export function NewEngagementForm({
   template,
 }: {
   clientId: string;
-  client: { name: string; email: string; phone: string | null; pan: string | null };
+  client: {
+    name: string;
+    email: string;
+    phone: string | null;
+    pan: string | null;
+    clientCode?: string;
+  };
   template: AgreementTemplateRecord;
 }) {
   const router = useRouter();
@@ -25,6 +31,7 @@ export function NewEngagementForm({
       executionPreview={{
         engagementCode: "(Assigned when engagement is created)",
         displayClientName: client.name,
+        clientCode: client.clientCode,
       }}
       onSubmit={async (values: PlaceholderValues) => {
         const res = await createEngagementAction({

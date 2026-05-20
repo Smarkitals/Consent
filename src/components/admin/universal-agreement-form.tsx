@@ -95,7 +95,11 @@ export function UniversalAgreementForm({
   locked?: boolean;
   submitLabel?: string;
   /** When set, live preview appends firm + client execution blocks (pending acceptance). */
-  executionPreview?: { engagementCode: string; displayClientName: string };
+  executionPreview?: {
+    engagementCode: string;
+    displayClientName: string;
+    clientCode?: string;
+  };
   onPreview?: (rendered: string, values: PlaceholderValues) => Promise<{ ok: boolean; error?: string }>;
   onSubmit: (values: PlaceholderValues, rendered: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
@@ -117,8 +121,17 @@ export function UniversalAgreementForm({
   const [pending, startTransition] = useTransition();
 
   const rendered = useMemo(
-    () => renderAgreement(template.templateBody, { ...values, TEMPLATE_VERSION: String(template.templateVersion) }),
-    [template.templateBody, template.templateVersion, values]
+    () =>
+      renderAgreement(
+        template.templateBody,
+        { ...values, TEMPLATE_VERSION: String(template.templateVersion) },
+        {
+          engagementCode: executionPreview?.engagementCode,
+          clientCode: executionPreview?.clientCode,
+          signed: false,
+        }
+      ),
+    [template.templateBody, template.templateVersion, values, executionPreview]
   );
 
   const previewText = useMemo(() => {
@@ -155,6 +168,10 @@ export function UniversalAgreementForm({
           <span className="font-medium text-[var(--text-charcoal)]">{template.templateName}</span>
           {" · "}
           {template.templateType.replace(/_/g, " ")} · v{template.templateVersion}
+          <p className="mt-2 leading-relaxed">
+            Acceptance date, engagement ID, and OTP details are recorded automatically when the client
+            verifies consent — not entered here.
+          </p>
         </div>
 
         <FirmIdentityLocked />

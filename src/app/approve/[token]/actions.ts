@@ -390,7 +390,7 @@ export async function verifyClientOtpAction(rawToken: string, otp: string) {
     );
   }
 
-  await finalizeEngagementAgreementOnAcceptance(token.engagementId, approvedAt);
+  await finalizeEngagementAgreementOnAcceptance(token.engagementId, approvedAt, ctx.ipAddress);
 
   await writeAuditLog(
     {

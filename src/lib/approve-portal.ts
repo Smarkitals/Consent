@@ -13,12 +13,13 @@ import {
   getEngagementPeriodLabel,
   getEngagementShortLabel,
 } from "@/lib/engagement-meta";
-import { normalizePlaceholderValues, renderAgreement } from "@/lib/agreement-template/engine";
-import { getActiveTemplate, getTemplateById } from "@/lib/agreement-template/db";
 import {
-  formatAcceptanceDate,
-  resolveEngagementKind,
-} from "@/lib/engagement-agreement";
+  normalizePlaceholderValues,
+  renderAgreement,
+  stripFirmPlaceholderValues,
+} from "@/lib/agreement-template/engine";
+import { getActiveTemplate, getTemplateById } from "@/lib/agreement-template/db";
+import { resolveEngagementKind } from "@/lib/engagement-agreement";
 import { parseApprovalCertificateIp } from "@/lib/agreement-execution-appendix";
 import { writeAuditLog, headersToAuditContext } from "@/lib/audit";
 
@@ -258,6 +259,7 @@ function buildDocumentView(e: {
 async function ensureEngagementLetterMatchesTemplate<
   T extends {
     id: string;
+    engagementCode: string;
     engagementKind: string;
     storedTemplateType?: string | null;
     agreementTemplateId: string | null;
@@ -285,14 +287,14 @@ async function ensureEngagementLetterMatchesTemplate<
     : await getActiveTemplate(templateTypeForKind(kind));
   if (!template || template.templateType !== templateTypeForKind(kind)) return engagement;
 
-  const values = { ...(normalizePlaceholderValues(engagement.placeholderValues) ?? {}) };
-  if (kind === "GST") {
-    values.ACCEPTANCE_DATE = engagement.acceptanceDate
-      ? formatAcceptanceDate(engagement.acceptanceDate)
-      : values.ACCEPTANCE_DATE?.trim() || "To be recorded upon OTP verification";
-  }
-
-  const rendered = renderAgreement(template.templateBody, values);
+  const stored = normalizePlaceholderValues(engagement.placeholderValues) ?? {};
+  const editable = stripFirmPlaceholderValues(stored);
+  const rendered = renderAgreement(template.templateBody, editable, {
+    engagementCode: engagement.engagementCode,
+    acceptanceDate: engagement.acceptanceDate,
+    otpVerifiedAt: engagement.acceptanceDate,
+    signed: Boolean(engagement.acceptanceDate),
+  });
   return {
     ...engagement,
     renderedEngagementLetter: rendered,

@@ -45,14 +45,12 @@ export const ITR_PLACEHOLDER_KEYS = new Set([
   "BILLING_TERMS",
   "PAYMENT_TERMS",
   "AUTHORITY_AND_LEGAL",
-  "MODE_OF_ACCEPTANCE",
   "JURISDICTION_CITY",
   "PLACE",
-  "ACCEPTANCE_DATE",
   "TEMPLATE_VERSION",
 ]);
 
-/** GST form keys — ACCEPTANCE_DATE is set on OTP verify, not at creation. */
+/** GST form keys — acceptance date/mode are system-generated on OTP verify. */
 export const GST_PLACEHOLDER_KEYS = new Set([
   "CLIENT_NAME",
   "CONTACT_PERSON_NAME",
@@ -74,7 +72,6 @@ export const GST_PLACEHOLDER_KEYS = new Set([
   "GST_APPLICABILITY",
   "OUT_OF_POCKET_EXPENSES",
   "PAYMENT_TERMS",
-  "MODE_OF_ACCEPTANCE",
   "JURISDICTION_CITY",
   "PLACE",
   "TEMPLATE_VERSION",

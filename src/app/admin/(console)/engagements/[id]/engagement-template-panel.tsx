@@ -19,7 +19,13 @@ export function EngagementTemplatePanel({
   engagementCode: string;
   displayClientName: string;
   template: AgreementTemplateRecord;
-  client: { name: string; email: string; phone: string | null; pan: string | null };
+  client: {
+    name: string;
+    email: string;
+    phone: string | null;
+    pan: string | null;
+    clientCode: string;
+  };
   initialValues: PlaceholderValues;
   locked: boolean;
   allowedKeys?: Set<string>;
@@ -33,7 +39,11 @@ export function EngagementTemplatePanel({
       initialValues={initialValues}
       allowedKeys={allowedKeys}
       locked={locked}
-      executionPreview={{ engagementCode, displayClientName }}
+      executionPreview={{
+        engagementCode,
+        displayClientName,
+        clientCode: client.clientCode,
+      }}
       submitLabel="Save rendered agreement"
       onSubmit={async (values) => {
         const res = await updateEngagementAgreementAction(engagementId, values);
