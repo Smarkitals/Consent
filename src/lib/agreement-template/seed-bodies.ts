@@ -68,13 +68,6 @@ Liability is limited as permitted by law. We do not guarantee any particular out
 
 By accepting through {{MODE_OF_ACCEPTANCE}} at {{PLACE}}, you confirm that you have read, understood, and agree to this Letter.
 
-For {{FIRM_NAME}}
-
-_________________________
-Authorized Signatory
-Name: {{AUTHORIZED_SIGNATORY_NAME}}
-Designation: {{AUTHORIZED_SIGNATORY_DESIGNATION}}
-
 CLIENT ACCEPTANCE (recorded electronically)
 
 Client: {{CLIENT_NAME}}
@@ -150,13 +143,6 @@ Liability is limited as permitted by law. We do not guarantee any particular out
 8. ACCEPTANCE
 
 By accepting through {{MODE_OF_ACCEPTANCE}} at {{PLACE}}, you confirm that you have read, understood, and agree to this Letter.
-
-For {{FIRM_NAME}}
-
-_________________________
-Authorized Signatory
-Name: {{AUTHORIZED_SIGNATORY_NAME}}
-Designation: {{AUTHORIZED_SIGNATORY_DESIGNATION}}
 
 CLIENT ACCEPTANCE (recorded electronically)
 
