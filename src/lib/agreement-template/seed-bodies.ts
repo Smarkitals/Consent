@@ -115,11 +115,12 @@ Engagement period: From {{ENGAGEMENT_START_MONTH}} {{ENGAGEMENT_START_YEAR}} to 
 3. CLIENT RESPONSIBILITIES
 
 3.1 You shall provide complete, accurate, and timely information, books, invoices, and reconciliations.
-
 3.2 You remain responsible for correctness of outward supplies, input tax credit claims, tax liability, and statutory disclosures.
-
 3.3 You shall review drafts and confirmations before authorizing filing.
-
+3.4 The Client confirms that all records, invoices, reconciliations, credentials, and information shared with the Firm are true, complete, and legally compliant.
+     The Firm shall rely entirely on management-provided information and shall not independently verify authenticity unless separately agreed in writing.
+3.5 The Client authorizes the Firm to use designated email IDs, mobile numbers, and communication channels for operational convenience solely for compliance execution purposes.Ownership and legal responsibility of statutory filings shall continue to remain with the Client.
+3.6 Either party may terminate the engagement through written communication. The Client shall remain liable for fees and compliances relating to work performed up to termination date.
 4. FEES AND EXPENSES
 
 {{FEES_AND_EXPENSES}}
@@ -127,9 +128,7 @@ Engagement period: From {{ENGAGEMENT_START_MONTH}} {{ENGAGEMENT_START_YEAR}} to 
 5. AUTHORITY AND GOVERNING LAW
 
 5.1 You authorize the Firm to prepare and file returns based on your confirmations through the secure consent portal.
-
 5.2 This engagement is governed by the laws of India. Courts at {{JURISDICTION_CITY}} shall have exclusive jurisdiction.
-
 5.3 Digital acceptance via OTP verification and recorded declarations constitutes valid acceptance.
 
 6. CONFIDENTIALITY
